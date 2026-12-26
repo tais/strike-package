@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { canvasTexture } from './models/kit.ts';
+import { skyTerms } from './light.ts';
 
 /** Sky light for reflections: warm low sun on the left, blue overhead, hazy horizon, earth below. */
 const SKY = {
@@ -9,9 +10,11 @@ const SKY = {
   // Sun just above the horizon, ahead and to the left.
   dusk: { bands: [[0, '#3a5480'], [0.28, '#7e8caa'], [0.42, '#d9a487'], [0.49, '#ffbf80'], [0.5, '#c98a62'], [0.53, '#4a4440'], [1, '#2a2a2c']], disc: [170, 190, 100, '#fff2d8', 'rgba(255,205,140,0.95)', 'rgba(255,150,90,0)'], cloud: 'rgba(255,190,150,0.45)' },
 } as const;
-const made = new Map<string, THREE.Texture>();
+const made = new Map<string, Sky>();
+/** `env` lights the aircraft, `terms` the country, and `flat` is the picture that water mirrors. */
+export interface Sky { env: THREE.Texture; terms: THREE.Vector3[]; flat: THREE.Texture }
 
-export function envTexture(renderer: THREE.WebGPURenderer, kind: keyof typeof SKY = 'day'): THREE.Texture {
+export function makeSky(renderer: THREE.WebGPURenderer, kind: keyof typeof SKY = 'day'): Sky {
   const old = made.get(kind); if (old) return old;
   const k = SKY[kind];
   const tex = canvasTexture(1024, 512, (c) => {
@@ -33,7 +36,8 @@ export function envTexture(renderer: THREE.WebGPURenderer, kind: keyof typeof SK
     const s = c.createRadialGradient(250, 130, 0, 250, 130, 90); s.addColorStop(0, '#fff'); s.addColorStop(0.18, 'rgba(255,246,225,0.95)'); s.addColorStop(1, 'rgba(255,230,190,0)');
     c.fillStyle = s; c.fillRect(150, 30, 200, 200);
   });
+  const flat = tex.clone(); flat.wrapS = THREE.RepeatWrapping; flat.generateMipmaps = true; flat.minFilter = THREE.LinearMipmapLinearFilter; flat.needsUpdate = true;
   tex.mapping = THREE.EquirectangularReflectionMapping;
   const pm = new THREE.PMREMGenerator(renderer);
-  const out = pm.fromEquirectangular(tex).texture; made.set(kind, out); return out;
+  const out: Sky = { env: pm.fromEquirectangular(tex).texture, terms: skyTerms(tex.image as HTMLCanvasElement), flat }; made.set(kind, out); return out;
 }

@@ -35,7 +35,7 @@ const input = new Input(), sound = new Sound(), radio = new Radio();
 radio.on = !save.quiet; radio.onAir = (who, on) => sound.talk(who !== 'jet', on);
 let stage: Stage, hud: Hud, chart: RouteChart;
 let world: World | null = null;
-let mode: 'briefing' | 'flying' | 'paused' | 'debrief' = 'briefing';
+let mode: 'briefing' | 'loading' | 'flying' | 'paused' | 'debrief' = 'briefing';
 let last = 0, runs = 0, cued = false;
 /** Replaced by a test pilot in development. */
 let pilot: ((w: World) => PlayerInput) | null = null;
@@ -56,15 +56,23 @@ function toBriefing() {
     chart, save, choice: { mission: myMission().id, jet: save.jet, load: myLoad().id, level: save.level }, pad: input.padActive,
     onExtras() { store(); sound.start(); sound.click(); },
     onChange(c) { sound.start(); sound.click(); keep(c); },
-    onFly(c) { keep(c); fly(); },
+    onFly(c) { keep(c); void fly(); },
   });
 }
 
-function fly() {
-  sound.start();
+/** Put the chosen jet over the chosen country. */
+function setUp() {
   world = new World(save.campaign && save.war ? orders(myMission(), save.war) : myMission(), save.jet, myLoad(), params.has('seed') ? Number(params.get('seed')) : Date.now() % 100000 + runs++, save.level === 'training' ? 0.25 : 1, myExtras());
   sound.fit(world.jetId, world.jet.gun, world.map.land.snow); radio.reset(world);
-  stage.load(world); hud.reset(); input.flush(); input.capture = true;
+  stage.load(world);
+}
+async function fly() {
+  if (mode === 'loading') return; sound.start(); mode = 'loading'; const page = document.getElementById('screen')!; page.inert = true;
+  // One frame first, so the button can say what is happening.
+  await new Promise((go) => setTimeout(go, 30)); setUp(); await stage.ready(); page.inert = false; takeOff();
+}
+function takeOff() {
+  hud.reset(); input.flush(); input.capture = true; last = performance.now();
   mode = 'flying'; clearScreen(); document.body.classList.add('flying'); (document.activeElement as HTMLElement | null)?.blur();
 }
 
@@ -78,7 +86,7 @@ function finish() {
   const w = world!; mode = 'debrief'; radio.stop(); input.capture = false; document.body.classList.remove('flying');
   save.budgetK = Math.max(0, save.budgetK + settle(w).net); save.flown++;
   const report = closeDay(w); store();
-  debrief({ world: w, budgetK: save.budgetK, report, day: today, onAgain: fly, onPlan: toBriefing });
+  debrief({ world: w, budgetK: save.budgetK, report, day: today, onAgain() { void fly(); }, onPlan: toBriefing });
 }
 
 function setPaused(on: boolean) {
@@ -150,7 +158,7 @@ function tick(dt: number) {
   if (input.took('voice')) { radio.on = !radio.on; if (!radio.on) radio.stop(); save.quiet = !radio.on; store(); if (mode === 'flying') hud.message(radio.on ? 'Radio on' : 'Radio off', 'info'); }
   if (input.took('pause')) { if (mode === 'flying') setPaused(true); else if (mode === 'paused') setPaused(false); }
   if (mode === 'flying') input.took('confirm');
-  if (!world || mode === 'briefing') { sound.frame(null, false); return; }
+  if (!world || mode === 'briefing' || mode === 'loading') { sound.frame(null, false); return; }
   const w = world;
   if (mode === 'flying') {
     step(w, dt, pilot ? pilot(w) : inp);
@@ -164,7 +172,7 @@ function tick(dt: number) {
   hud.keys = !input.padActive; hud.hint = hint(w);
   if (mode === 'flying' || mode === 'paused') hud.draw(w, mode === 'paused' ? 0 : dt); else hud.clear();
 }
-function draw() { if (world && mode !== 'briefing') stage.render(); }
+function draw() { if (world && mode !== 'briefing' && mode !== 'loading') stage.render(); }
 
 async function boot() {
   document.getElementById('screen')!.innerHTML = '<div class="loading">Preparing the briefing…</div>';
@@ -181,7 +189,7 @@ async function boot() {
   toBriefing();
   if (import.meta.env.DEV && params.has('test')) {
     const bots = await import('../tools/bots.ts');
-    (window as any).game = { stage, fly, tick, draw, save, toBriefing, finish, get world() { return world; }, get mode() { return mode; }, pilot(n: string) { pilot = n === 'veteran' ? bots.veteran() : n === 'novice' ? bots.novice(1) : null; }, setPilot(f: any) { pilot = f; } };
+    (window as any).game = { stage, fly() { sound.start(); setUp(); stage.warm(); takeOff(); }, takeoff: fly, tick, draw, save, toBriefing, finish, get world() { return world; }, get mode() { return mode; }, pilot(n: string) { pilot = n === 'veteran' ? bots.veteran() : n === 'novice' ? bots.novice(1) : null; }, setPilot(f: any) { pilot = f; } };
     document.title = 'ready'; return;
   }
   last = performance.now(); stage.renderer.setAnimationLoop(frame);

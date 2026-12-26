@@ -216,3 +216,6 @@ export function weather(c: CanvasRenderingContext2D, w: number, h: number, amoun
     c.fillStyle = g; c.fillRect(x - q, y - q, q * 2, q * 2);
   }
 }
+
+/** Take a model out of the picture for good, so the renderer lets go of what it kept for it. Shared shapes and materials stay. */
+export function release(root: THREE.Object3D) { root.removeFromParent(); root.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as any).dispose(); }); }

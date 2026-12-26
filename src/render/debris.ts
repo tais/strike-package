@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Particles } from './particles.ts';
-import { canvasTexture, weather } from './models/kit.ts';
+import { canvasTexture, release, weather } from './models/kit.ts';
 
 const MAX = 260, GRAVITY = 78;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -31,9 +31,11 @@ export class Debris {
     for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(geo, mat); m.visible = false; m.receiveShadow = true; this.craters.push(m); this.group.add(m); }
   }
 
+  /** One of each thing that is not drawn until it is needed. */
+  idle(): THREE.Object3D[] { return this.craters.slice(0, 1); }
   clear() {
     for (let i = 0; i < MAX; i++) { this.bits[i].used = false; this.bits[i].rest = true; this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); }
-    this.mesh.instanceMatrix.needsUpdate = true; this.craters.forEach((c) => (c.visible = false)); for (const l of this.loose) l.o.removeFromParent(); this.loose.length = 0;
+    this.mesh.instanceMatrix.needsUpdate = true; this.craters.forEach((c) => (c.visible = false)); for (const l of this.loose) release(l.o); this.loose.length = 0;
   }
 
   crater(x: number, z: number, r: number) { const m = this.craters[this.craterNext++ % this.craters.length]; m.visible = true; m.position.set(x, this.ground(x, z) + 0.12, z); m.scale.set(r, r * 0.5, r); m.rotation.y = rnd(0, 6); }
@@ -50,7 +52,7 @@ export class Debris {
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
   /** Take over a part of a model where it is now, and throw it. */
-  toss(o: THREE.Object3D, up: number) { o.updateWorldMatrix(true, false); this.group.attach(o); this.loose.push({ o, v: new THREE.Vector3(rnd(-16, 16), up, rnd(-16, 16)), axis: new THREE.Vector3(rnd(-1, 1), 0.2, rnd(-1, 1)).normalize(), spin: rnd(4, 9), rest: false, age: 0 }); if (this.loose.length > 14) this.loose.shift()!.o.removeFromParent(); }
+  toss(o: THREE.Object3D, up: number) { o.updateWorldMatrix(true, false); this.group.attach(o); this.loose.push({ o, v: new THREE.Vector3(rnd(-16, 16), up, rnd(-16, 16)), axis: new THREE.Vector3(rnd(-1, 1), 0.2, rnd(-1, 1)).normalize(), spin: rnd(4, 9), rest: false, age: 0 }); if (this.loose.length > 14) release(this.loose.shift()!.o); }
 
   update(dt: number, fx: Particles) {
     let moved = false;

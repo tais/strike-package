@@ -131,6 +131,8 @@ export class World {
   readonly extras: ExtraId[];
   /** Radians a second that the route is bending right now; right is positive. */
   turning = 0;
+  /** The same, eased and a little ahead of time, for how far the jet leans. */
+  private bank = 0;
   /** Waves of attackers sent so far, in a defence. */
   wave = 0;
   player: Player;
@@ -418,7 +420,11 @@ export class World {
     const lat = (p.vx - prevVx) / dt;
     p.g = damp(p.g, 1 + Math.min(8, Math.abs(lat) / 55 + Math.abs(vf - wantF) * 0.01), 0.08, dt);
     if (p.alive) {
-      p.roll = damp(p.roll, clamp(p.vx / j.lateral * 0.62 + lat / 640 + clamp(this.turning * 5, -0.8, 0.8), -1.3, 1.3), 0.09, dt);
+      // The jet leans into a bend a moment before it starts, and less so when the stick already has it banked that way.
+      this.bank = damp(this.bank, this.map.route.bend(this.anchor + this.scroll * 0.5) * this.scroll, 0.4, dt);
+      const stickBank = clamp(p.vx / j.lateral * 0.62 + lat / 640, -1.25, 1.25), bend = clamp(this.bank * 4, -0.7, 0.7), room = stickBank * bend > 0 ? 1 - 0.75 * Math.min(1, Math.abs(stickBank) / 0.9) : 1;
+      // Nothing snaps over faster than the real thing: about 320 degrees a second for the F-16, 200 for the A-10.
+      const over = (j.lateral * j.cruise / 2000) * dt; p.roll += clamp(damp(p.roll, stickBank + bend * room, 0.09, dt) - p.roll, -over, over);
       p.yaw = damp(p.yaw, Math.atan2(p.vx, this.scroll + vf) * 0.42, 0.12, dt);
       p.pitch = damp(p.pitch, clamp(p.vy / 95, -0.5, 0.5) + vf / 620, 0.12, dt);
     }

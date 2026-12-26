@@ -45,6 +45,14 @@ export class Pod {
 
   reset(gain: number, exposure: number) { this.shot = null; this.id = -1; this.on.value = 0; this.bloom.value = 0; this.gain.value = gain; this.inverse.value = 1 / exposure; }
 
+  private stand(from: THREE.Camera) { this.cam.position.copy(from.position); this.cam.quaternion.copy(from.quaternion); this.cam.fov = 40; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); }
+  /** Have the programs for the cold picture made in the background. */
+  async compile(r: THREE.WebGPURenderer, scene: THREE.Scene, from: THREE.Camera) {
+    const back = scene.background; this.stand(from); scene.background = this.black; r.setRenderTarget(this.rt); this.cam.layers.set(0);
+    const made = r.compileAsync(scene, this.cam); r.setRenderTarget(null); scene.background = back; await made;
+  }
+  /** Draw one picture of everything with nobody watching, so the first real one does not stutter. */
+  warm(r: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, from: THREE.Camera) { this.stand(from); this.on.value = 1; this.frames = 0; this.render(r, scene, sun, undefined); this.on.value = 0; }
   /** Pick what to watch and point the camera. */
   update(w: World, dt: number) {
     this.time.value = (this.time.value + dt) % 60; this.bloom.value = damp(this.bloom.value, 0, 0.16, dt);

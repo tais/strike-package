@@ -6,7 +6,7 @@ import { dist3 } from './sim/math.ts';
  * warning voice, the pilot's launch calls, and the controller on the radio.
  */
 type Who = 'jet' | 'pilot' | 'control';
-const GAP = 0.25;
+const GAP = 0.35;
 
 /** Clock direction from the jet to something, as spoken. */
 function clock(dx: number, ahead: number) { const h = Math.round((Math.atan2(dx, ahead) * 6) / Math.PI + 12) % 12 || 12; return ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][h - 1]; }
@@ -41,7 +41,7 @@ export class Radio {
     if (this.rank) s.cancel();
     this.last.set(key, this.now); this.rank = rank; this.who = who;
     const u = new SpeechSynthesisUtterance(text), v = this.voices[who], mine = ++this.turn; if (v) u.voice = v; u.lang = v?.lang ?? 'en-US';
-    u.rate = who === 'jet' ? 1.12 : 1.28; u.pitch = who === 'jet' ? 1.02 : who === 'pilot' ? 0.88 : 0.96; u.volume = who === 'jet' ? 1 : 0.85;
+    u.rate = who === 'jet' ? 0.95 : 1; u.pitch = who === 'jet' ? 1.02 : who === 'pilot' ? 0.88 : 0.96; u.volume = who === 'jet' ? 1 : 0.85;
     const done = () => { if (mine !== this.turn) return; this.onAir(who, false); this.rank = 0; this.free = this.now + GAP; };
     u.onstart = () => { if (mine === this.turn) this.onAir(who, true); }; u.onend = u.onerror = done; s.speak(u);
   }

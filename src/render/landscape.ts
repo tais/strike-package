@@ -1,48 +1,68 @@
 import * as THREE from 'three/webgpu';
 import * as TSLns from 'three/tsl';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { World } from '../sim/world.ts';
 import { Frame } from '../sim/route.ts';
 import { clamp, makeRng, smooth } from '../sim/math.ts';
 import { makeNoiseTexture } from './noiseTex.ts';
-import { canvasTexture, weather } from './models/kit.ts';
+import { canvasTexture, release, weather } from './models/kit.ts';
+import { matte, wet } from './light.ts';
 
 const T = TSLns as any;
 const SIZE = 240, CELL = 8, N = SIZE / CELL;
 /** Tiles kept in memory; on a looping route the same ones come round again. */
 const KEEP = 190;
 
-interface Tile { key: string; x: number; z: number; group: THREE.Group; own: THREE.BufferGeometry[]; inst: THREE.InstancedMesh[]; used: number }
+/** Milliseconds a frame may spend on new country, and how near a tile may come before it is finished whatever that costs. */
+const BUDGET = 1.6, URGENT = 520;
+
+interface Tile { key: string; x: number; z: number; group: THREE.Group; own: THREE.BufferGeometry[]; used: number }
+
+/** Everything a kind of country is drawn with. Made once and kept, so a second flight starts at once and nothing piles up in memory. */
+interface Kit {
+  ground: THREE.Material; water: THREE.Material; road: THREE.Material; apron: THREE.Material; runway: THREE.Material; leaf: THREE.Material; house: THREE.Material;
+  plants: THREE.BufferGeometry[]; houses: THREE.BufferGeometry[];
+}
+/** After dark: lit windows, and the light that falls out of them. */
+interface Lit { pane: THREE.Material; pool: THREE.Material; small: THREE.BufferGeometry; big: THREE.BufferGeometry; flat: THREE.BufferGeometry }
+/** The two triangles of every cell; the same for all tiles. */
+const GRID = (() => { const a = new Uint16Array(N * N * 6); let o = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = j * (N + 1) + i, q = p + N + 1; a.set([p, q, p + 1, p + 1, q, q + 1], o); o += 6; } return new THREE.BufferAttribute(a, 1); })();
+const clock = T.uniform(0), kits = new Map<string, Kit>();
+let grain: ReturnType<typeof makeNoiseTexture> | null = null, lamps: Lit | null = null, shared: { runway: THREE.Material } | null = null;
+
+function kit(kind: 'green' | 'dry' | 'snow'): Kit {
+  const have = kits.get(kind); if (have) return have;
+  const { noise, waves } = (grain ??= makeNoiseTexture()), dry = kind === 'dry', snow = kind === 'snow';
+  shared ??= { runway: matte({ map: runwayTexture(), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }) };
+  const k: Kit = {
+    ground: dry ? desertMaterial(noise, clock) : snow ? snowMaterial(noise, clock) : groundMaterial(noise, clock), water: waterMaterial(noise, waves, clock, snow ? 0x14323c : 0x2f7f7c), runway: shared.runway,
+    road: matte({ color: dry ? 0x7d6d56 : snow ? 0x3b3d42 : 0x4b4a47, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    apron: matte({ map: apronTexture(), color: snow ? 0xaab4c4 : 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    leaf: matte({ vertexColors: true, side: dry ? THREE.DoubleSide : THREE.FrontSide }), house: matte({ vertexColors: true }),
+    plants: dry ? [palm(), scrub()] : [broadleaf(), conifer()], houses: dry ? [mudHouse(), compound()] : [houseGeometry(), shedGeometry()],
+  };
+  kits.set(kind, k); return k;
+}
+const nightKit = (): Lit => (lamps ??= {
+  pane: new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(3.2, 1.9, 0.85) }), pool: new THREE.MeshBasicNodeMaterial({ map: poolTexture(), color: new THREE.Color(0.5, 0.31, 0.14), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+  small: panes(10, 14, 4.6, 5), big: panes(17, 30, 6, 7), flat: new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+});
 
 /** Streams the country past the camera in square tiles that lie fixed on the map. */
 export class Landscape {
   readonly group = new THREE.Group();
-  readonly time = T.uniform(0);
+  readonly time = clock;
   private world: World;
   private tiles = new Map<string, Tile>();
-  private ground: THREE.Material; private water: THREE.Material; private road: THREE.MeshStandardNodeMaterial; private apron: THREE.Material; private runway: THREE.Material;
-  private leaf: THREE.Material; private house: THREE.Material;
-  /** After dark: lit windows, and the light that falls out of them. */
-  private lit: { pane: THREE.Material; pool: THREE.Material; small: THREE.BufferGeometry; big: THREE.BufferGeometry; flat: THREE.BufferGeometry } | null = null;
-  private plants: THREE.BufferGeometry[]; private houses: THREE.BufferGeometry[];
+  private kit: Kit; private lit: Lit | null;
+  /** The tile being built, a slice each frame. */
+  private job: { tile: Tile; steps: Generator<void, void> } | null = null;
   private roadIndex: [number, number, number, number][] = [];
   private spot = new Frame(); private stamp = 0;
 
   constructor(world: World, dark = 0) {
     this.world = world;
-    const { noise, waves } = makeNoiseTexture(), dry = world.map.land.dry, snow = world.map.land.snow;
-    this.ground = dry ? desertMaterial(noise, this.time) : snow ? snowMaterial(noise, this.time) : groundMaterial(noise, this.time);
-    this.water = waterMaterial(noise, waves, this.time, snow ? 0x14323c : 0x2f7f7c);
-    this.road = new THREE.MeshStandardNodeMaterial({ color: dry ? 0x7d6d56 : snow ? 0x3b3d42 : 0x4b4a47, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-    this.apron = new THREE.MeshStandardNodeMaterial({ map: apronTexture(), color: snow ? 0xaab4c4 : 0xffffff, transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.runway = new THREE.MeshStandardNodeMaterial({ map: runwayTexture(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    this.leaf = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.95, side: dry ? THREE.DoubleSide : THREE.FrontSide });
-    this.house = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9 });
-    this.plants = dry ? [palm(), scrub()] : [broadleaf(), conifer()];
-    this.houses = dry ? [mudHouse(), compound()] : [houseGeometry(), shedGeometry()];
-    if (dark > 0) this.lit = {
-      pane: new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(3.2, 1.9, 0.85) }), pool: new THREE.MeshBasicNodeMaterial({ map: poolTexture(), color: new THREE.Color(0.5, 0.31, 0.14), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
-      small: panes(10, 14, 4.6, 5), big: panes(17, 30, 6, 7), flat: new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
-    };
+    const L = world.map.land; this.kit = kit(L.dry ? 'dry' : L.snow ? 'snow' : 'green'); this.lit = dark > 0 ? nightKit() : null;
     for (const r of world.map.roads) for (let i = 0; i < r.length - 1; i++) this.roadIndex.push([r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]]);
   }
 
@@ -71,74 +91,91 @@ export class Landscape {
       }
     }
     want.sort((a, b) => a.d - b.d);
-    let built = 0;
+    const t0 = performance.now(), go = (whole: boolean) => { const j = this.job!; while (!j.steps.next().done) if (!whole && performance.now() - t0 > BUDGET) return false; this.job = null; return true; };
+    // Carry on with the one in hand, then start on the nearest that is missing.
+    let spare = !this.job || go(all);
     for (const w of want) {
       const key = w.i + ',' + w.j; let t = this.tiles.get(key);
-      if (!t && (all || built < 2)) { t = this.build(w.i, w.j, key); built++; }
+      if (!t && (all || w.d < URGENT || (spare && performance.now() - t0 < BUDGET))) { if (this.job) go(true); t = this.start(w.i, w.j, key); spare = go(all || w.d < URGENT); }
       if (t) t.used = this.stamp;
     }
     for (const t of this.tiles.values()) t.group.visible = t.used === this.stamp;
-    if (this.tiles.size > KEEP) for (const t of [...this.tiles.values()].sort((a, b) => a.used - b.used).slice(0, 4)) if (t.used !== this.stamp) this.drop(t);
+    if (this.tiles.size > KEEP) for (const t of [...this.tiles.values()].sort((a, b) => a.used - b.used).slice(0, 4)) if (t.used !== this.stamp && t !== this.job?.tile) this.drop(t);
   }
 
   private drop(t: Tile) {
-    this.group.remove(t.group);
-    t.own.forEach((g) => g.dispose()); t.inst.forEach((m) => m.dispose());
+    release(t.group); t.own.forEach((g) => g.dispose());
     this.tiles.delete(t.key);
   }
-  dispose() { for (const t of [...this.tiles.values()]) this.drop(t); }
+  dispose() { this.job = null; for (const t of [...this.tiles.values()]) this.drop(t); }
 
-  private build(ti: number, tj: number, key: string): Tile {
-    const t = this.world.map.land, x0 = ti * SIZE, z0 = tj * SIZE, tile: Tile = { key, x: x0, z: z0, group: new THREE.Group(), own: [], inst: [], used: this.stamp };
+  /** A scrap of every kind of ground, plant, house and road, so the graphics card can prepare for all of them before takeoff. */
+  samples(): THREE.Object3D[] {
+    const k = this.kit, out: THREE.Object3D[] = [], M = new THREE.Matrix4();
+    const scrap = (mat: THREE.Material, uv: boolean, extra?: [string, number], cast = false) => { const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2); if (!uv) g.deleteAttribute('uv'); if (extra) g.setAttribute(extra[0], new THREE.BufferAttribute(new Float32Array(4 * extra[1]).fill(extra[1] > 1 ? 0.3 : -4), extra[1])); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = cast; out.push(m); };
+    const one = (g: THREE.BufferGeometry, mat: THREE.Material, solid: boolean) => { const m = new THREE.InstancedMesh(g, mat, 1); m.setMatrixAt(0, M); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.castShadow = m.receiveShadow = solid; out.push(m); };
+    scrap(k.ground, false, ['bio', 3], true); scrap(k.water, false, ['depth', 1]); scrap(k.road, false); scrap(k.road, true); scrap(k.apron, true); scrap(k.runway, true);
+    one(k.plants[0], k.leaf, true); one(k.houses[0], k.house, true); if (this.lit) { one(this.lit.small, this.lit.pane, false); one(this.lit.flat, this.lit.pool, false); }
+    return out;
+  }
+
+  private start(ti: number, tj: number, key: string): Tile {
+    const tile: Tile = { key, x: ti * SIZE, z: tj * SIZE, group: new THREE.Group(), own: [], used: this.stamp };
+    tile.group.matrixAutoUpdate = false; this.group.add(tile.group); this.tiles.set(key, tile); this.job = { tile, steps: this.build(tile, ti, tj) }; return tile;
+  }
+
+  /** Pauses at every `yield`, so the work can be spread over several frames. */
+  private *build(tile: Tile, ti: number, tj: number): Generator<void, void> {
+    const t = this.world.map.land, x0 = tile.x, z0 = tile.z;
     // Heights with a one-cell border so normals match across tiles.
     const W = N + 3, H = new Float32Array(W * W);
-    let sea = false, land = false;
-    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    let sea = false, land = false, lo = 1e9, hi = -1e9;
+    for (let j = 0; j < W; j++) { if (j % 6 === 5) yield; for (let i = 0; i < W; i++) {
       const h = t.height(x0 + (i - 1) * CELL, z0 + (j - 1) * CELL);
-      H[j * W + i] = h; if (h < 0.4) sea = true; if (h > -8) land = true;
-    }
+      H[j * W + i] = h; if (h < 0.4) sea = true; if (h > -8) land = true; if (h < lo) lo = h; if (h > hi) hi = h;
+    } }
+    yield;
     const n = (N + 1) * (N + 1), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), bio = new Float32Array(n * 3), depth = new Float32Array(n);
     const flat = new Float32Array(n * 3), up = new Float32Array(n * 3);
     let k = 0;
-    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++, k++) {
+    for (let j = 0; j <= N; j++) { if (j % 8 === 7) yield; for (let i = 0; i <= N; i++, k++) {
       const x = x0 + i * CELL, z = z0 + j * CELL, q = (j + 1) * W + i + 1, h = H[q];
       pos.set([x, h, z], k * 3); flat.set([x, 0, z], k * 3); up.set([0, 1, 0], k * 3); depth[k] = h;
       const nx = H[q - 1] - H[q + 1], nz = H[q - W] - H[q + W], l = Math.hypot(nx, 2 * CELL, nz);
       nor.set([nx / l, (2 * CELL) / l, nz / l], k * 3);
       if (h > -1) bio.set([t.farm(x, z, h), clamp(t.wood(x, z), 0, 1), t.hill(x, z)], k * 3);
-    }
-    const idx: number[] = [];
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    } }
+    yield;
     const plane = (p: Float32Array, nn: Float32Array, extra: Record<string, [Float32Array, number]>) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
       for (const e in extra) g.setAttribute(e, new THREE.BufferAttribute(extra[e][0], extra[e][1]));
-      g.setIndex(idx); tile.own.push(g); return g;
+      g.setIndex(GRID); tile.own.push(g); return g;
     };
-    if (land) { const m = new THREE.Mesh(plane(pos, nor, { bio: [bio, 3] }), this.ground); m.receiveShadow = true; m.castShadow = true; tile.group.add(m); }
-    if (sea) { const m = new THREE.Mesh(plane(flat, up, { depth: [depth, 1] }), this.water); m.receiveShadow = true; m.renderOrder = 1; tile.group.add(m); }
-    if (land) { this.plant(tile, makeRng(ti * 9176 + tj * 7411 + 13)); this.towns(tile); this.roads(tile); this.sites(tile); }
-    this.group.add(tile.group); this.tiles.set(key, tile); return tile;
+    if (land) { const m = new THREE.Mesh(plane(pos, nor, { bio: [bio, 3] }), this.kit.ground); m.receiveShadow = true; m.castShadow = hi - Math.max(lo, 0) > 7; tile.group.add(m); }
+    if (sea) { const m = new THREE.Mesh(plane(flat, up, { depth: [depth, 1] }), this.kit.water); m.receiveShadow = true; m.renderOrder = 1; tile.group.add(m); }
+    if (land && hi > 1) { yield; yield* this.plant(tile, makeRng(ti * 9176 + tj * 7411 + 13)); yield; this.towns(tile); yield; this.roads(tile); this.sites(tile); }
+    for (const m of tile.group.children) { m.matrixAutoUpdate = false; m.updateMatrix(); }
   }
 
   private instances(tile: Tile, geo: THREE.BufferGeometry, mat: THREE.Material, list: [THREE.Matrix4, THREE.Color][], shadow = true) {
     if (!list.length) return;
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach(([mm, c], i) => { m.setMatrixAt(i, mm); m.setColorAt(i, c); });
-    m.castShadow = m.receiveShadow = shadow; if (!shadow) m.renderOrder = 2; m.computeBoundingSphere(); tile.group.add(m); tile.inst.push(m);
+    m.castShadow = m.receiveShadow = shadow; if (!shadow) m.renderOrder = 2; m.computeBoundingSphere(); tile.group.add(m);
   }
 
-  private plant(tile: Tile, rng: () => number) {
+  private *plant(tile: Tile, rng: () => number): Generator<void, void> {
     const t = this.world.map.land, towns = this.world.map.towns, dry = t.dry, snow = t.snow, a: [THREE.Matrix4, THREE.Color][] = [], b: [THREE.Matrix4, THREE.Color][] = [];
     const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
     const tone = (base: number) => { const c = new THREE.Color(base), f = 0.75 + rng() * 0.5; c.r *= f * (0.9 + rng() * 0.35); c.g *= f; c.b *= f * 0.95; return c; };
     const most = dry ? 190 : 270;
     for (let i = 0; i < 800 && a.length + b.length < most; i++) {
+      if (i % 90 === 89) yield;
       const x = tile.x + rng() * SIZE, z = tile.z + rng() * SIZE, roll = rng();
-      const h = t.height(x, z); if (h < 2.8) continue;
       const hill = t.hill(x, z), wood = t.wood(x, z), scrubby = dry ? 0.17 * (1 - hill * 0.8) : snow ? 0.12 * smooth(0, 0.3, hill) * (1 - smooth(0.6, 1, hill)) : hill > 0.3 ? 0.05 : 0.018;
       if (roll > Math.max(scrubby, smooth(0.12, 0.5, wood))) continue;
-      if (h > (dry ? 70 : snow ? 74 : 104) + rng() * 20) continue;
+      const h = t.height(x, z); if (h < 2.8 || h > (dry ? 70 : snow ? 74 : 104) + rng() * 20) continue;
       if (this.roadDistance(x, z) < 9 || t.pads.some((p) => Math.hypot(p.x - x, p.z - z) < p.r * 1.15 + 5)) continue;
       if (towns.some((w) => Math.hypot(w.x - x, w.z - z) < w.r * 0.8) && rng() > (dry ? 0.35 : 0.12)) continue;
       const size = 0.75 + rng() * 0.75, second = dry ? wood < 0.16 : snow ? true : hill > 0.4 && rng() < smooth(18, 70, h);
@@ -146,7 +183,7 @@ export class Landscape {
       const m = new THREE.Matrix4().compose(v.set(x, h - 0.4, z), q, sc.set(size, size * (0.85 + rng() * 0.4), size));
       if (second) b.push([m, tone(dry ? 0x7c7a4c : snow ? 0x34443a : 0x3b4c30)]); else a.push([m, tone(dry ? 0x5f7038 : snow ? 0x5a5548 : 0x5c6b34)]);
     }
-    this.instances(tile, this.plants[0], this.leaf, a); this.instances(tile, this.plants[1], this.leaf, b);
+    this.instances(tile, this.kit.plants[0], this.kit.leaf, a); this.instances(tile, this.kit.plants[1], this.kit.leaf, b);
   }
 
   private towns(tile: Tile) {
@@ -174,7 +211,7 @@ export class Landscape {
         }
       }
       if (this.lit) { this.instances(tile, this.lit.small, this.lit.pane, windows, false); this.instances(tile, this.lit.big, this.lit.pane, halls, false); this.instances(tile, this.lit.flat, this.lit.pool, pools, false); }
-      this.instances(tile, this.houses[0], this.house, small); this.instances(tile, this.houses[1], this.house, big);
+      this.instances(tile, this.kit.houses[0], this.kit.house, small); this.instances(tile, this.kit.houses[1], this.kit.house, big);
     });
   }
 
@@ -200,7 +237,7 @@ export class Landscape {
     if (!idx.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
-    const m = new THREE.Mesh(g, this.road); m.receiveShadow = true; tile.group.add(m); tile.own.push(g);
+    const m = new THREE.Mesh(g, this.kit.road); m.receiveShadow = true; tile.group.add(m); tile.own.push(g);
   }
 
   private sites(tile: Tile) {
@@ -209,14 +246,14 @@ export class Landscape {
       const g = new THREE.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); g.rotateY(rot); g.translate(x, y, z); tile.own.push(g);
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; tile.group.add(m);
     };
-    for (const p of t.pads) if (here(p.x, p.z) && !(air && p.r === 58)) quad(p.r * 2.7, p.r * 2.7, p.x, p.h + 0.22, p.z, this.apron, p.x * 7);
+    for (const p of t.pads) if (here(p.x, p.z) && !(air && p.r === 58)) quad(p.r * 2.7, p.r * 2.7, p.x, p.h + 0.22, p.z, this.kit.apron, p.x * 7);
     if (air && here(air.x, air.z)) {
       const h = t.height(air.x, air.z), c = Math.cos(air.h), q = Math.sin(air.h);
       // Offsets to the right of the runway and along it.
       const lay = (w: number, l: number, side: number, along: number, up: number, mat: THREE.Material, rot = 0) => quad(w, l, air.x + c * side + q * along, h + up, air.z + q * side - c * along, mat, rot - air.h);
       const half = air.length / 2;
-      lay(30, air.length + 10, 0, 0, 0.2, this.runway);
-      lay(34, 130, -38, 185 - half, 0.16, this.road); lay(14, 60, -20, 130 - half, 0.17, this.road, Math.PI / 2 - 0.0001);
+      lay(30, air.length + 10, 0, 0, 0.2, this.kit.runway);
+      lay(34, 130, -38, 185 - half, 0.16, this.kit.road); lay(14, 60, -20, 130 - half, 0.17, this.kit.road, Math.PI / 2 - 0.0001);
     }
   }
 }
@@ -224,7 +261,7 @@ export class Landscape {
 // ------------------------------------------------------------------ materials
 
 function groundMaterial(noise: THREE.Texture, time: any): THREE.Material {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0 });
+  const m = matte();
   const wp = T.positionWorld, xz = wp.xz, bio = T.attribute('bio', 'vec3');
   const n1 = T.texture(noise, xz.mul(1 / 74)), n2 = T.texture(noise, xz.mul(1 / 410).add(0.37)), n3 = T.texture(noise, xz.mul(1 / 17));
   const col = (hex: number) => T.vec3(...new THREE.Color(hex).toArray());
@@ -268,7 +305,7 @@ function groundMaterial(noise: THREE.Texture, time: any): THREE.Material {
 
 /** Snow over dark rock: deep on the flat ground up high, blown off the steep faces, patchy on the valley floor. */
 function snowMaterial(noise: THREE.Texture, time: any): THREE.Material {
-  const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  const m = matte();
   const wp = T.positionWorld, xz = wp.xz, bio = T.attribute('bio', 'vec3');
   const n1 = T.texture(noise, xz.mul(1 / 74)), n2 = T.texture(noise, xz.mul(1 / 410).add(0.37)), n3 = T.texture(noise, xz.mul(1 / 17));
   const col = (hex: number) => T.vec3(...new THREE.Color(hex).toArray());
@@ -296,14 +333,13 @@ function snowMaterial(noise: THREE.Texture, time: any): THREE.Material {
   c = T.mix(c, shore, T.smoothstep(2.6, 1.2, wp.y.add(n1.r.sub(0.5).mul(1.4))));
   const cs = T.texture(noise, xz.mul(1 / 900).add(T.vec2(time.mul(0.0035), time.mul(0.0012)))).a;
   m.colorNode = c.mul(T.mix(1, 0.66, T.smoothstep(0.58, 0.76, cs)));
-  m.roughnessNode = T.float(0.9);
   m.normalNode = T.bumpMap(n3.r.mul(0.32).add(n1.r.mul(1.6)), T.float(1.4));
   return m;
 }
 
 /** Gravel plain, pale tracks of old water, layered brown ridges, and green only where the river still helps. */
 function desertMaterial(noise: THREE.Texture, time: any): THREE.Material {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.97, metalness: 0 });
+  const m = matte();
   const wp = T.positionWorld, xz = wp.xz, bio = T.attribute('bio', 'vec3');
   const n1 = T.texture(noise, xz.mul(1 / 74)), n2 = T.texture(noise, xz.mul(1 / 410).add(0.37)), n3 = T.texture(noise, xz.mul(1 / 17));
   const col = (hex: number) => T.vec3(...new THREE.Color(hex).toArray());
@@ -340,30 +376,30 @@ function desertMaterial(noise: THREE.Texture, time: any): THREE.Material {
 }
 
 function waterMaterial(noise: THREE.Texture, waves: THREE.Texture, time: any, shallow: number): THREE.Material {
-  const m = new THREE.MeshStandardNodeMaterial({ metalness: 0.0, transparent: true });
   const xz = T.positionWorld.xz, depth = T.attribute('depth', 'float');
   const w1 = T.texture(waves, xz.mul(1 / 62).add(T.vec2(time.mul(0.012), time.mul(0.019)))).xyz.sub(0.5);
-  const w2 = T.texture(waves, xz.mul(1 / 23).add(T.vec2(time.mul(-0.026), time.mul(0.017)))).xyz.sub(0.5);
+  const w2s = T.texture(waves, xz.mul(1 / 23).add(T.vec2(time.mul(-0.026), time.mul(0.017)))), w2 = w2s.xyz.sub(0.5);
+  // One slow, wide pattern does three jobs: cloud shadow, the tint of the deep, and bending the rows of whitecaps.
+  const wide = T.texture(noise, xz.mul(1 / 900).add(T.vec2(time.mul(0.0035), time.mul(0.0012))));
   const w3 = T.texture(waves, xz.mul(1 / 210).add(T.vec2(time.mul(0.004), time.mul(-0.005)))).xyz.sub(0.5);
   const slope = w1.xy.mul(0.9).add(w2.xy.mul(0.6)).add(w3.xy.mul(0.8));
   const nrm = T.normalize(T.vec3(slope.x.mul(0.62), 1, slope.y.mul(0.62)));
-  m.normalNode = T.transformNormalToView(nrm);
   const col = (hex: number) => T.vec3(...new THREE.Color(hex).toArray());
-  const big = T.texture(noise, xz.mul(1 / 620)).g;
+  const big = wide.g;
   let c = T.mix(col(0x0b2c3a), col(0x123f4c), big);
   c = T.mix(c, col(shallow), T.smoothstep(-9, -1.5, depth).mul(0.8));
   const fo = T.texture(noise, xz.mul(1 / 30).add(T.vec2(time.mul(0.01), time.mul(-0.014)))).r;
   const surf = T.smoothstep(-2.3, -0.35, depth.add(T.sin(time.mul(0.9).add(big.mul(20))).mul(0.35))).mul(T.smoothstep(0.34, 0.85, fo.add(T.smoothstep(-1.1, -0.2, depth).mul(0.4))));
   // Sparse whitecaps. The lookup is bent by a slower pattern so rows never line up.
-  const bend = T.texture(noise, xz.mul(1 / 377).add(0.61)).rg.sub(0.5).mul(190);
+  const bend = wide.rg.sub(0.5).mul(300);
   const q = xz.add(bend);
   const ca = T.texture(noise, T.vec2(q.x.mul(0.94).add(q.y.mul(0.34)).mul(1 / 71), q.y.mul(0.94).sub(q.x.mul(0.34)).mul(1 / 29)).add(T.vec2(time.mul(0.005), time.mul(0.018)))).r;
-  const cb = T.texture(noise, xz.mul(1 / 23).add(T.vec2(time.mul(-0.02), 0.3))).b;
+  const cb = w2s.a.sub(0.24);
   const caps = T.smoothstep(0.86, 1.05, ca.mul(0.8).add(cb.mul(0.28))).mul(0.36);
   const foam = T.clamp(surf.mul(0.9).add(caps), 0, 1);
-  const cs = T.texture(noise, xz.mul(1 / 900).add(T.vec2(time.mul(0.0035), time.mul(0.0012)))).a;
+  const cs = wide.a;
+  const m = wet({ metalness: 0, transparent: true }, T.mix(T.float(0.16), T.float(0.85), foam)); m.normalNode = T.transformNormalToView(nrm);
   m.colorNode = T.mix(c, col(0xe8eeee), foam).mul(T.mix(1, 0.7, T.smoothstep(0.56, 0.72, cs)));
-  m.roughnessNode = T.mix(T.float(0.16), T.float(0.85), foam);
   m.opacityNode = T.clamp(T.smoothstep(0.35, -3.2, depth).mul(0.5).add(T.smoothstep(0.2, -0.4, depth).mul(0.5)).add(foam.mul(0.3)), 0, 1);
   return m;
 }
@@ -407,7 +443,8 @@ function join(list: THREE.BufferGeometry[]) {
     let o = 0; for (const x of arrs) { a.set(x, o); o += x.length; }
     out.setAttribute(k, new THREE.BufferAttribute(a, 3));
   }
-  return out;
+  // Corners shared between triangles are stored once.
+  return mergeVertices(out, 1e-4);
 }
 function broadleaf() {
   const rng = makeRng(5), blobs: THREE.BufferGeometry[] = [];

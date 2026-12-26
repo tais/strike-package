@@ -1,13 +1,15 @@
 import * as THREE from 'three/webgpu';
 import * as TSLns from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import type { EnemyKind } from '../sim/data.ts';
 import type { Bomb, Entity, Missile, SimEvent, World } from '../sim/world.ts';
 import { clamp, damp } from '../sim/math.ts';
-import { envTexture } from './env.ts';
+import { makeSky } from './env.ts';
+import { lampsReady, setLamp, setSky, useSun } from './light.ts';
 import { Landscape } from './landscape.ts';
 import { LOOKS, type Look } from './looks.ts';
 import { Particles, type P } from './particles.ts';
-import { canvasTexture } from './models/kit.ts';
+import { canvasTexture, release } from './models/kit.ts';
 import { makePlayerJet, type PlayerJet } from './models/jets.ts';
 import { FLANKER_NOZZLES, makeMunition, type UnitModel } from './models/enemies.ts';
 import { JET_SCALE, makeUnit } from './models/index.ts';
@@ -17,6 +19,7 @@ import { BACKFIRE_NOZZLES } from './models/bombers.ts';
 import { Debris } from './debris.ts';
 
 const T = TSLns as any;
+const SHARP = 'strike-package-sharpness';
 const TILT = (51 * Math.PI) / 180, DIST = 276;
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion();
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -35,7 +38,7 @@ export class Stage {
   private air = { a: T.uniform(new THREE.Vector2()), b: T.uniform(new THREE.Vector2()), hot: T.uniform(0), time: T.uniform(0), ring: T.uniform(new THREE.Vector4(0, 0, 0, 0)), aspect: T.uniform(1.6) };
   private ring = { at: new THREE.Vector3(), age: 9, size: 1 };
   /** Where each wingtip has been, for the vortex it leaves. */
-  private trails: number[][][] = [[], []]; private sheets: THREE.Mesh[] = [];
+  private trails: number[][][] = [[], []]; private sheets: THREE.Mesh[] = []; private mist: THREE.MeshBasicNodeMaterial | null = null;
   private pipeline!: THREE.RenderPipeline;
   private sun = new THREE.DirectionalLight(0xffe9cb, 3.5);
   /** Holds everything that moves, in the jet's own axes. It turns over the map as the route bends. */
@@ -57,8 +60,10 @@ export class Stage {
   private decals: THREE.Mesh[] = []; private decalNext = 0;
   private clouds: P[] = [];
   private cloudAt = -900;
+  private ease = 0; private swing = 0;
   private camX = 0; private camY = 60; private shake = 0; private boost = 0;
-  private slow = 0; private frames = 0; private ratio = 1;
+  /** Frame time: smoothed, the best this screen does, and for how long the current sharpness has been fine. */
+  private slow = 0.016; private best = 1; private frames = 0; private easy = 0; private ratio = 0; private tried = false;
   /** Seconds since the jet was lost, for the falling wreck's smoke. */
   private wreckT = 0;
 
@@ -73,7 +78,7 @@ export class Stage {
   async init() {
     await this.renderer.init();
     const { scene } = this;
-    scene.environment = envTexture(this.renderer);
+    useSun(this.sun);
     scene.background = new THREE.Color(0xa9b7bf);
     scene.fogNode = T.fog(this.fog.color, T.rangeFogFactor(this.fog.near, this.fog.far).mul(this.grade.haze));
     this.sun.castShadow = true;
@@ -86,7 +91,7 @@ export class Stage {
     for (let i = 0; i < 36; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), scorch); m.visible = false; scene.add(m); this.decals.push(m); }
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
-    const pass = T.pass(scene, this.camera), raw = pass.getTextureNode('output'), col = raw.sample(this.bend());
+    const pass = (this.pass = T.pass(scene, this.camera)), raw = pass.getTextureNode('output'), col = raw.sample(this.bend());
     const glow = (this.glow = bloom(raw, 0.42, 0.5, 1.0) as any);
     const uv = T.screenUV, d = uv.sub(0.5).length();
     const lit = col.add(glow).mul(T.smoothstep(0.95, 0.32, d).mul(0.3).add(0.72));
@@ -107,9 +112,9 @@ export class Stage {
 
   load(world: World) {
     this.unload();
-    this.world = world; this.particles.frame = world.frame; this.lean = 0;
+    this.world = world; this.particles.frame = world.frame; this.lean = this.ease = this.swing = 0;
     const L = (this.look = LOOKS[world.mission.look]); this.fog.color.value.set(L.fog); (this.scene.background as THREE.Color).set(L.back);
-    this.scene.environment = envTexture(this.renderer, L.sky); this.scene.environmentIntensity = L.skyPower; this.sun.color.set(L.sunColor); this.sun.intensity = L.sunPower;
+    const sky = makeSky(this.renderer, L.sky); this.scene.environment = sky.env; this.scene.environmentIntensity = L.skyPower; setSky(sky.terms, L.skyPower, sky.flat); this.sun.color.set(L.sunColor); this.sun.intensity = L.sunPower;
     this.renderer.toneMappingExposure = L.exposure; this.grade.saturation.value = L.saturation; this.grade.haze.value = L.haze; this.glow.strength.value = L.bloom; this.glow.threshold.value = L.bloomFrom;
     this.particles.air = L.air; for (const f of this.flashes) { f.v = 0; f.l.distance = 170 + 190 * L.dark; }
     this.pod.reset(L.gain, L.exposure);
@@ -117,16 +122,53 @@ export class Stage {
     this.land.update(0, 0, true);
     this.camX = 0; this.camY = world.player.y; this.shake = this.boost = this.wreckT = 0; this.cloudAt = -300; this.clouds.length = 0;
     this.jet?.root.removeFromParent();
-    this.jet = makePlayerJet(world.jetId, world.loadout.id, world.extras); this.jet.root.scale.setScalar(JET_SCALE); this.rig.add(this.jet.root);
-    this.debris.ground = (x, z) => world.map.land.height(x, z); this.trails = [[], []]; this.ring.age = 9; this.dressWings();
-    this.decoys.forEach((d) => d.removeFromParent()); this.decoys = Array.from({ length: world.fx.decoys ? 1 : 0 }, () => { const d = makeMunition('decoy'); d.scale.setScalar(2.4); this.rig.add(d); return d; });
+    const kind = [world.jetId, world.loadout.id, ...world.extras].join('/'); let j = this.jets.get(kind);
+    if (!j) { const jet = makePlayerJet(world.jetId, world.loadout.id, world.extras); jet.root.scale.setScalar(JET_SCALE); this.jets.set(kind, (j = { jet, sheets: this.dressWings(jet) })); }
+    this.jet = j.jet; this.sheets = j.sheets; this.rig.add(this.jet.root);
+    this.debris.ground = (x, z) => world.map.land.height(x, z); this.trails = [[], []]; this.ring.age = 9;
+    this.decoys.forEach(release); this.decoys = Array.from({ length: world.fx.decoys ? 1 : 0 }, () => { const d = makeMunition('decoy'); d.scale.setScalar(2.4); this.rig.add(d); return d; });
     this.place();
   }
 
+  /**
+   * Get the graphics card ready for everything this mission can show. It prepares a program the first
+   * time it meets a new kind of thing, and that would otherwise be a hitch in the middle of the fight.
+   * The page stays alive meanwhile, and the programs are made side by side.
+   */
+  async ready() {
+    const put = this.lay(this.world!);
+    const all = (async () => { await this.pass.compileAsync(this.renderer); await this.pod.compile(this.renderer, this.scene, this.camera); })();
+    // Should a driver never answer, take off anyway.
+    try { await Promise.race([all, new Promise((go) => setTimeout(go, 12000))]); } catch (e) { console.warn(e); }
+    this.show(put);
+  }
+  /** The same in one go, for the tests. */
+  warm() { this.show(this.lay(this.world!)); }
+  private show(put: () => void) { this.pod.warm(this.renderer, this.scene, this.sun, this.camera); this.pipeline.render(); put(); }
+
+  /** Bury one of everything under the ground, in view of the camera. Returns what clears it away again. */
+  private lay(w: World): () => void {
+    const m = w.mission, kinds = new Set<EnemyKind>(['flanker']), box = new THREE.Group(), add = (o: THREE.Object3D, hot = true) => { o.traverse((q) => { if (hot) q.layers.enable(HOT); q.frustumCulled = false; }); box.add(o); };
+    for (const s of m.spawns) kinds.add(s.kind); for (const s of m.scramble) kinds.add(s.kind); for (const s of m.interceptors) kinds.add(s.kind);
+    for (const v of m.waves ?? []) for (const u of v.units) kinds.add(u.kind); for (const r of m.raids ?? []) { for (const b of r.bombers) kinds.add(b.kind); kinds.add('asm'); }
+    for (const k of kinds) if (!this.warmed.has(k)) { this.warmed.add(k); add(makeUnit(k).root); }
+    if (!this.warmed.has('rest')) { this.warmed.add('rest'); for (const k of ['aim120', 'agm65', 'gbu31', 'gbu39', 'agm88', 'sam', 'decoy']) add(makeMunition(k)); add(makeTanker(JET_SCALE)); add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), wreckMaterial())); }
+    const scraps = `${m.look} ground`; if (!this.warmed.has(scraps)) { this.warmed.add(scraps); for (const o of this.land!.samples()) add(o, false); }
+    const p = w.player; this.update(0.0001, true); const look = V.set(this.camX, 0, -(w.anchor + 42)); box.position.set(look.x, w.terrain.surface(look.x, -look.z) - 190, look.z); this.rig.add(box);
+    const shown: THREE.Object3D[] = [], parts: THREE.Object3D[] = []; this.jet!.root.traverse((o) => parts.push(o)); for (const o of [...this.decals.slice(0, 1), ...parts, ...this.debris.idle()]) if (!o.visible) { o.visible = true; shown.push(o); }
+    this.particles.add({ x: p.x, y: -200, z: p.z, life: 0.01, size: 1, r: 0, g: 0, b: 0, a: 0.02, add: true }); this.particles.add({ x: p.x, y: -200, z: p.z, life: 0.01, size: 1, r: 0, g: 0, b: 0, a: 0.02 }); this.particles.update(0.002, this.camera);
+    box.updateMatrixWorld(true);
+    // Taken away but not released: its programs stay ready for the whole session.
+    return () => { box.removeFromParent(); for (const o of shown) o.visible = false; this.particles.clear(); };
+  }
+  private warmed = new Set<string>(); private pass: any;
+
   /** A sheet of vapour over each wing, faded in when the jet pulls hard. */
-  private dressWings() {
-    const j = this.jet!, m = new THREE.MeshBasicNodeMaterial({ map: vapourTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, opacity: 0 }); this.sheets = [];
-    for (const s of [-1, 1]) for (const [y, k] of [[0.55, 1], [0.95, 0.8]]) { const span = (j.wing[1] - j.wing[0]) * 1.2 + 0.6, q = new THREE.Mesh(new THREE.PlaneGeometry(span, span * 1.1).rotateX(-Math.PI / 2), m); q.position.set(s * (j.wing[0] + span / 2 - 0.5), y, j.tip[2] - 0.6 + (1 - k)); q.scale.set(s * k, 1, k); q.visible = false; j.root.add(q); this.sheets.push(q); }
+  private jets = new Map<string, { jet: PlayerJet; sheets: THREE.Mesh[] }>();
+  private dressWings(j: PlayerJet) {
+    const out: THREE.Mesh[] = [], m = (this.mist ??= new THREE.MeshBasicNodeMaterial({ map: vapourTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, opacity: 0 }));
+    for (const s of [-1, 1]) for (const [y, k] of [[0.55, 1], [0.95, 0.8]]) { const span = (j.wing[1] - j.wing[0]) * 1.2 + 0.6, q = new THREE.Mesh(new THREE.PlaneGeometry(span, span * 1.1).rotateX(-Math.PI / 2), m); q.position.set(s * (j.wing[0] + span / 2 - 0.5), y, j.tip[2] - 0.6 + (1 - k)); q.scale.set(s * k, 1, k); q.visible = false; j.root.add(q); out.push(q); }
+    return out;
   }
 
   /** Puts the jet's axes where they belong on the map. */
@@ -137,26 +179,33 @@ export class Stage {
 
   private unload() {
     if (this.land) { this.scene.remove(this.land.group); this.land.dispose(); this.land = null; }
-    for (const u of this.units.values()) u.u.root.removeFromParent();
-    for (const s of this.shots.values()) s.removeFromParent();
-    for (const t of this.tankers.values()) t.removeFromParent();
+    for (const u of this.units.values()) release(u.u.root);
+    for (const s of this.shots.values()) release(s);
+    for (const t of this.tankers.values()) release(t);
     this.units.clear(); this.shots.clear(); this.tankers.clear(); this.particles.clear();
     this.decals.forEach((d) => (d.visible = false)); this.debris.clear();
   }
 
   resize(w: number, h: number) {
     const top = Math.min(window.devicePixelRatio || 1, 2);
-    this.ratio = Math.min(this.ratio === 1 ? top : this.ratio, top);
+    // Start where the last flight on this screen ended up, so the first seconds do not stutter.
+    if (!this.ratio) { let last = 0; try { last = Number(localStorage.getItem(SHARP)) || 0; } catch { /* not saved */ } this.ratio = last ? Math.max(0.75, last) : Math.min(top, 1.6); }
+    this.ratio = Math.min(this.ratio, top);
     this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.air.aspect.value = w / h;
     this.camera.updateProjectionMatrix();
   }
-  /** Lower the resolution a step if the machine can't keep up. */
+  /** Give up some sharpness when frames come late, and try for more when there has been time to spare. */
   private pace(dt: number) {
-    if (document.hidden || dt > 0.2) return;
-    this.slow = this.slow * 0.97 + dt * 0.03;
-    if (++this.frames > 150 && this.slow > 1 / 44 && this.ratio > 0.75) { this.ratio = Math.max(0.75, this.ratio * 0.82); this.frames = 0; this.renderer.setPixelRatio(this.ratio); }
+    if (document.hidden || dt > 0.055) return;
+    this.slow = this.slow * 0.97 + dt * 0.03; if (dt < this.best) this.best += (dt - this.best) * 0.2;
+    if (++this.frames < 120) return;
+    // Late means under 54 a second, on a screen that has shown it can do better.
+    const late = this.slow > 1 / 54 && this.slow > this.best * 1.12, top = Math.min(window.devicePixelRatio || 1, 2);
+    if (late && this.ratio > 0.75) { if (this.easy < 0) this.tried = true; this.sharpen(Math.max(0.75, this.ratio * 0.84)); }
+    else if (!late && this.slow < 1 / 57 && this.ratio < top && !this.tried && (this.easy += dt) > 25) { this.sharpen(Math.min(top, this.ratio / 0.84)); this.easy = -12; }
   }
+  private sharpen(to: number) { this.ratio = to; this.frames = 0; this.slow = Math.min(this.slow, 0.016); this.easy = 0; this.renderer.setPixelRatio(to); try { localStorage.setItem(SHARP, to.toFixed(2)); } catch { /* not saved */ } }
 
   // ------------------------------------------------------------------ frame
 
@@ -177,7 +226,10 @@ export class Stage {
     // Out of the jet's axes and onto the map, leaning a little into a bend.
     const put = (v: THREE.Vector3, x: number, y: number, z: number) => v.set(f.mapX(x, z), y, f.mapZ(x, z));
     this.lean = damp(this.lean, clamp(w.turning * 0.42, -0.1, 0.1), 0.7, dt);
-    put(this.camera.position, this.camX + rnd(-sh, sh), this.camY + Math.sin(TILT) * D + rnd(-sh, sh), cz + Math.cos(TILT) * D);
+    // The view starts and stops turning gently: at the edge of a bend it trails the jet by a degree or two and then catches up.
+    if (!paused) { this.ease = damp(this.ease, w.turning, 0.5, dt); this.swing = damp(this.swing + (this.ease - w.turning) * dt, 0, 1.1, dt); }
+    const back = Math.cos(TILT) * D;
+    put(this.camera.position, this.camX - Math.sin(this.swing) * back + rnd(-sh, sh), this.camY + Math.sin(TILT) * D + rnd(-sh, sh), cz + Math.cos(this.swing) * back);
     this.camera.lookAt(put(V, this.camX + rnd(-sh, sh) * 0.3, this.camY, cz)); this.camera.rotateZ(-this.lean);
     this.camera.updateMatrixWorld();
     this.fog.near.value = 404 + (D - DIST) * 1.1; this.fog.far.value = 1294 + (D - DIST) * 1.1;
@@ -197,6 +249,8 @@ export class Stage {
       if (f.v < 0.05) { const fire = this.fires.shift(); if (fire) { f.l.color.setRGB(1, 0.44, 0.13); f.l.position.set(fire[0], fire[1], fire[2]); f.l.intensity = fire[3]; } }
       if (f.v > 0.03) this.particles.lamps.push([f.l.position.x, f.l.position.y, f.l.position.z, 70 + 90 * this.look.dark, f.l.color.r * q, f.l.color.g * q, f.l.color.b * q]);
     }
+    this.flashes.forEach((q, i) => setLamp(i, q.l.position.x, q.l.position.y, q.l.position.z, q.l.distance, q.l.color, q.l.intensity));
+    { const q = this.flame, x = q.position.x, z = q.position.z; setLamp(3, f.mapX(x, z), q.position.y, f.mapZ(x, z), q.distance, q.color, q.intensity * 1.4); } lampsReady();
     this.particles.update(paused ? 0 : dt, this.camera);
     this.pod.update(w, paused ? 0 : dt);
     // Blast front: a ring of bent air that runs outward and fades.
@@ -328,7 +382,7 @@ export class Stage {
       else if (e.friend && e.id === marker && Math.random() < dt * 11) P.add({ x: e.x + 9, y: e.y + 1, z: e.z, vx: 4.5, vy: rnd(5, 8), vz: -1.5, life: rnd(3.4, 4.8), size: 1.5, grow: 13, r: 0.16, g: 0.62, b: 0.24, a: 0.5, spin: rnd(-0.5, 0.5) });
     }
     this.fires.sort((a, b) => a[4] - b[4]);
-    for (const [id, v] of this.units) if (!live.has(id)) { v.u.root.removeFromParent(); this.units.delete(id); }
+    for (const [id, v] of this.units) if (!live.has(id)) { release(v.u.root); this.units.delete(id); }
   }
 
   /** Throw out what the thing was made of. */
@@ -388,7 +442,7 @@ export class Stage {
       }
     }
     for (const b of w.bombs as Bomb[]) place(b, b.weapon, b.vx, b.vy, b.vz, 2.1);
-    for (const [id, m] of this.shots) if (!live.has(id)) { m.removeFromParent(); this.shots.delete(id); }
+    for (const [id, m] of this.shots) if (!live.has(id)) { release(m); this.shots.delete(id); }
   }
 
   private syncTankers(t: number) {
@@ -402,7 +456,7 @@ export class Stage {
       // Red on the left, green on the right, white behind, and a strobe: easy to find after dark.
       if (this.look.dark) { m.updateMatrix(); const P = this.particles; for (const [x, y, z, r, g, b, s] of [[-11.2, 0.6, 1.5, 4, 0.25, 0.15, 1.5], [11.2, 0.6, 1.5, 0.2, 3.6, 0.7, 1.5], [0, 1.4, 6.4, 2.6, 2.6, 2.8, 1.2]]) { const a = V.set(x * JET_SCALE, y * JET_SCALE, z * JET_SCALE).applyMatrix4(m.matrix); P.spot(a.x, a.y, a.z, s, r, g, b); } if ((t * 1.1) % 1 < 0.09) P.spot(q.x, m.position.y + 3, q.z, 5, 4, 4.2, 5); }
     }
-    for (const [id, m] of this.tankers) if (!live.has(id)) { m.removeFromParent(); this.tankers.delete(id); }
+    for (const [id, m] of this.tankers) if (!live.has(id)) { release(m); this.tankers.delete(id); }
   }
 
   private drawBullets() {

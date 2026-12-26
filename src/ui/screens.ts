@@ -107,7 +107,7 @@ export function briefing(o: { war: War | null; onMode(campaign: boolean): void; 
     else if (list.includes(k)) list.splice(list.indexOf(k), 1); else list.push(k);
     o.onExtras(); listExtras(); refresh(); el.querySelector<HTMLButtonElement>(`[data-x="${k}"]`)?.focus();
   });
-  q('form').addEventListener('submit', (e) => { e.preventDefault(); o.onFly({ ...choice }); });
+  q('form').addEventListener('submit', (e) => { e.preventDefault(); const b = q<HTMLButtonElement>('button[type=submit]'); if (b.disabled) return; b.disabled = true; b.textContent = 'Taking off…'; o.onFly({ ...choice }); });
   root().replaceChildren(el); root().scrollTop = 0; listLoads(); listExtras(); refresh();
   q<HTMLButtonElement>('button[type=submit]').focus({ preventScroll: true });
 }
@@ -134,7 +134,7 @@ export function debrief(o: { world: World; budgetK: number; report: Report | nul
     <div><div class="sum"><span>This mission</span><b class="${s.net >= 0 ? 'up' : 'down'}">${money(s.net)}</b></div>
     <p class="note" style="margin-top:8px">${o.report?.prizeK ? `Plus ${money(o.report.prizeK)} for winning the campaign. ` : ''}Squadron budget is now ${money(o.budgetK)}.</p></div>
     <div class="row">${o.report ? `<button data-a>${o.report.over ? 'Start a new campaign' : `Go to day ${o.day + 1}`}</button>` : '<button data-a>Fly again</button><button class="plain" data-p>Back to briefing</button>'}</div></div></div>`);
-  el.querySelector('[data-a]')!.addEventListener('click', o.report ? o.onPlan : o.onAgain); el.querySelector('[data-p]')?.addEventListener('click', o.onPlan);
+  el.querySelector('[data-a]')!.addEventListener('click', o.report ? o.onPlan : (e) => { (e.currentTarget as HTMLElement).textContent = 'Taking off…'; o.onAgain(); }); el.querySelector('[data-p]')?.addEventListener('click', o.onPlan);
   root().replaceChildren(el); el.querySelector<HTMLButtonElement>('[data-a]')!.focus();
 }
 
