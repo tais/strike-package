@@ -1,0 +1,129 @@
+{
+  "id": "depot-raid",
+  "name": "Depot raid",
+  "kind": "strike",
+  "look": "day", "setting": "Day, coast and hills",
+  "goal": {"hud": "SHELTERS", "one": "Shelter destroyed.", "all": "All shelters destroyed. Now get out of there.", "missed": "Shelters still standing", "won": "Both shelters destroyed", "tip": "Save the bombs for the depot, and climb before you drop: height gives them range."},
+  "placed": "route",
+  "suits": "Any jet. Best in the F-35A or F-16C.",
+  "length": 19622,
+  "seed": 7,
+  "bonusK": 2000,
+  "briefing": "Anti-ship missiles are stored in two hardened shelters at Kessary depot, 60 km inland. Cross the coast, destroy both shelters, and fly out on the far side.",
+  "route": {
+    "turns": [
+      {"s": 5000, "angle": 52, "r": 1200},
+      {"s": 11050, "angle": -64, "r": 1200},
+      {"s": 12880, "angle": 48, "r": 1200}
+    ]
+  },
+  "terrain": {
+    "kind": "coast",
+    "coast": 4800,
+    "hills": 8787,
+    "basin": 14834,
+    "end": 19352,
+    "islands": [
+      {"x": -250, "s": 1440, "r": 90},
+      {"x": 215, "s": 2400, "r": 80},
+      {"x": -190, "s": 3008, "r": 62},
+      {"x": 260, "s": 3968, "r": 95}
+    ]
+  },
+  "labels": [
+    {"text": "Coast", "x": -420, "s": 4900},
+    {"text": "Hills: valleys hide you", "x": -520, "s": 10100},
+    {"text": "Shelters", "x": 330, "s": 16600, "target": true}
+  ],
+  "spawns": [
+    {"kind": "boat", "x": -95, "s": 1728},
+    {"kind": "hind", "x": 120, "s": 2592, "alt": 34},
+    {"kind": "corvette", "x": -40, "s": 3392, "group": "navy"},
+    {"kind": "zsu", "x": 35, "s": 5104},
+    {"kind": "manpad", "x": -130, "s": 5174},
+    {"kind": "fuel", "x": 118, "s": 5254},
+    {"kind": "fuel", "x": 142, "s": 5266},
+    {"kind": "fuel", "x": 128, "s": 5292},
+    {"kind": "truck", "x": -20, "s": 5583, "moving": true},
+    {"kind": "truck", "x": -20, "s": 5618, "moving": true},
+    {"kind": "truck", "x": -20, "s": 5653, "moving": true},
+    {"kind": "ewr", "x": -150, "s": 6373},
+    {"kind": "flanker", "x": 60, "s": 7045, "alt": 95},
+    {"kind": "samr", "x": 95, "s": 7955, "group": "alpha"},
+    {"kind": "tel", "x": 65, "s": 7925, "group": "alpha"},
+    {"kind": "tel", "x": 128, "s": 7935, "group": "alpha"},
+    {"kind": "hind", "x": -135, "s": 9507, "alt": 32},
+    {"kind": "zsu", "x": 135, "s": 10067},
+    {"kind": "truck", "x": 130, "s": 10867, "moving": true},
+    {"kind": "truck", "x": 130, "s": 10902, "moving": true},
+    {"kind": "flanker", "x": -70, "s": 11406, "alt": 110},
+    {"kind": "samr", "x": 0, "s": 12514, "group": "bravo"},
+    {"kind": "tel", "x": -32, "s": 12494, "group": "bravo"},
+    {"kind": "tel", "x": 34, "s": 12499, "group": "bravo"},
+    {"kind": "zsu", "x": -70, "s": 15394},
+    {"kind": "parked", "x": 88, "s": 15544},
+    {"kind": "parked", "x": 88, "s": 15589},
+    {"kind": "parked", "x": 88, "s": 15634},
+    {"kind": "fuel", "x": 150, "s": 15574},
+    {"kind": "fuel", "x": 150, "s": 15606},
+    {"kind": "samr", "x": -120, "s": 16005, "group": "charlie"},
+    {"kind": "tel", "x": -150, "s": 15980, "group": "charlie"},
+    {"kind": "tel", "x": -92, "s": 15987, "group": "charlie"},
+    {"kind": "shelter", "x": -28, "s": 16563, "primary": true},
+    {"kind": "shelter", "x": 38, "s": 16613, "primary": true},
+    {"kind": "truck", "x": 5, "s": 16533},
+    {"kind": "truck", "x": 12, "s": 16563},
+    {"kind": "manpad", "x": 95, "s": 16683},
+    {"kind": "flanker", "x": 90, "s": 17867, "alt": 100}
+  ],
+  "guard": [
+    {"kind": "corvette", "x": 60, "s": 2150, "group": "sea1", "until": "bomber-intercept"},
+    {"kind": "corvette", "x": -110, "s": 4050, "group": "sea2", "until": "bomber-intercept"},
+    {"kind": "samr", "x": 60, "s": 13850, "group": "delta", "until": "convoy"},
+    {"kind": "tel", "x": 28, "s": 13825, "group": "delta", "until": "convoy"},
+    {"kind": "tel", "x": 92, "s": 13832, "group": "delta", "until": "convoy"},
+    {"kind": "zsu", "x": -95, "s": 14150, "until": "convoy"},
+    {"kind": "samr", "x": -170, "s": 14950, "group": "echo", "until": "convoy"},
+    {"kind": "tel", "x": -200, "s": 14925, "group": "echo", "until": "convoy"},
+    {"kind": "tel", "x": -140, "s": 14932, "group": "echo", "until": "convoy"},
+    {"kind": "zsu", "x": 40, "s": 16280, "until": "convoy"},
+    {"kind": "zsu", "x": -30, "s": 16760, "until": "convoy"},
+    {"kind": "flanker", "x": 80, "s": 7100, "alt": 105, "until": "radar-belt"},
+    {"kind": "flanker", "x": -60, "s": 9000, "alt": 100, "until": "radar-belt"},
+    {"kind": "flanker", "x": 60, "s": 9060, "alt": 115, "until": "radar-belt"},
+    {"kind": "flanker", "x": 70, "s": 14700, "alt": 105, "until": "radar-belt"},
+    {"kind": "flanker", "x": -80, "s": 14760, "alt": 95, "until": "radar-belt"}
+  ],
+  "scramble": [
+    {"kind": "flanker", "x": -60, "alt": 105}
+  ],
+  "interceptors": [
+    {"kind": "flanker", "x": -80, "s": 8947, "alt": 100},
+    {"kind": "flanker", "x": 70, "s": 4800, "alt": 100},
+    {"kind": "flanker", "x": 80, "s": 14034, "alt": 105},
+    {"kind": "flanker", "x": -60, "s": 14082, "alt": 85}
+  ],
+  "tankers": [
+    {"x": 70, "s": 4320, "y": 118},
+    {"x": -30, "s": 7237, "y": 130},
+    {"x": 105, "s": 10974, "y": 138},
+    {"x": 20, "s": 14700, "y": 128}
+  ],
+  "airfield": {
+    "x": 128,
+    "from": 15404,
+    "to": 15796
+  },
+  "roads": [
+    [[-20, 4992], [-20, 5765], [-60, 6405], [20, 7205], [110, 8227], [130, 9267], [130, 11166], [118, 12914], [60, 14354], [10, 15314], [6, 16907], [-40, 18272], [-60, 19622]],
+    [[-520, 5455], [-20, 5487], [560, 5391]],
+    [[-520, 15218], [10, 15314], [560, 15154]]
+  ],
+  "towns": [
+    {"x": 170, "s": 5455, "r": 95, "n": 46},
+    {"x": -210, "s": 5583, "r": 80, "n": 34},
+    {"x": 215, "s": 7285, "r": 70, "n": 26},
+    {"x": -230, "s": 15346, "r": 90, "n": 36},
+    {"x": 240, "s": 17707, "r": 75, "n": 28}
+  ]
+}

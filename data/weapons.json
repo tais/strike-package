@@ -1,0 +1,24 @@
+{
+  "gau22": { "name": "GAU-22/A", "short": "25 MM", "label": "25 mm cannon", "kind": "gun", "costK": 0.1,
+    "rate": 55, "speed": 640, "life": 0.62, "damage": 30, "spinUp": 0.12, "burst": 8, "rest": 0.3, "range": 310 },
+  "m61": { "name": "M61A1", "short": "20 MM", "label": "20 mm cannon", "kind": "gun", "costK": 0.05,
+    "rate": 100, "speed": 620, "life": 0.62, "damage": 16, "spinUp": 0.1, "burst": 14, "rest": 0.24, "range": 310 },
+  "gau8": { "name": "GAU-8/A", "short": "30 MM", "label": "30 mm cannon", "kind": "gun", "costK": 0.14,
+    "rate": 65, "speed": 660, "life": 0.72, "damage": 42, "spinUp": 0.12, "burst": 20, "rest": 0.22, "range": 390 },
+
+  "aim120": { "name": "AIM-120D", "short": "AIM-120", "label": "Long-range radar missile", "kind": "aam", "seeker": "radar", "costK": 1100,
+    "range": 640, "cone": 42, "lockTime": 0.6, "speed": 350, "burn": 1.6, "turn": 2.8, "life": 5.0, "damage": 130, "fuse": 11 },
+  "aim9x": { "name": "AIM-9X", "short": "AIM-9X", "label": "Short-range heat seeker", "kind": "aam", "seeker": "ir", "costK": 450,
+    "range": 300, "cone": 85, "lockTime": 0.25, "speed": 320, "burn": 1.0, "turn": 4.4, "life": 3.2, "damage": 110, "fuse": 10 },
+  "aim9m": { "name": "AIM-9M", "short": "AIM-9M", "label": "Older heat seeker", "kind": "aam", "seeker": "ir", "costK": 120,
+    "range": 260, "cone": 45, "lockTime": 0.35, "speed": 300, "burn": 1.0, "turn": 3.4, "life": 3.0, "damage": 105, "fuse": 10 },
+
+  "agm88": { "name": "AGM-88 HARM", "short": "HARM", "label": "Radar-killing missile", "kind": "agm", "seeker": "radar", "radarOnly": true, "costK": 300,
+    "range": 660, "cone": 60, "lockTime": 0.45, "speed": 380, "burn": 1.8, "turn": 2.6, "life": 5.0, "damage": 150, "fuse": 9, "hardened": 0.1 },
+  "agm65": { "name": "AGM-65 Maverick", "short": "MAVERICK", "label": "Guided missile for vehicles", "kind": "agm", "seeker": "ir", "costK": 110,
+    "range": 400, "cone": 48, "lockTime": 0.35, "speed": 300, "burn": 1.2, "turn": 3.0, "life": 4.0, "damage": 170, "fuse": 9, "hardened": 0.55 },
+  "gbu39": { "name": "GBU-39 SDB", "short": "GBU-39", "label": "250 lb glide bomb", "kind": "bomb", "costK": 45,
+    "rangeBase": 190, "rangePerAlt": 2.3, "speed": 165, "damage": 130, "splash": 16, "hardened": 0.72 },
+  "gbu31": { "name": "GBU-31 JDAM", "short": "GBU-31", "label": "2,000 lb GPS bomb", "kind": "bomb", "costK": 40,
+    "rangeBase": 145, "rangePerAlt": 1.55, "speed": 155, "damage": 420, "splash": 42, "hardened": 1.0 }
+}

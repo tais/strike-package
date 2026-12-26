@@ -1,0 +1,110 @@
+{
+  "id": "radar-belt",
+  "name": "Radar belt",
+  "kind": "strike",
+  "look": "night",
+  "setting": "Night, snowy mountains",
+  "placed": "route",
+  "goal": {
+    "hud": "TARGETS",
+    "one": "Target destroyed.",
+    "all": "The belt is blind. Now get out of there.",
+    "missed": "The belt is still working",
+    "won": "Both radars and the bunker destroyed",
+    "tip": "Keep one weapon for each radar and climb before you drop: height gives bombs range."
+  },
+  "suits": "Sneak through in the F-35A, or hunt the radars in the F-16C.",
+  "length": 17600,
+  "seed": 41,
+  "bonusK": 2400,
+  "briefing": "A belt of radars and missile sites guards the mountains. Fly in by night, destroy the two long-range radars and the command bunker behind them, and the whole belt goes blind.",
+  "route": {
+    "turns": [
+      {"s": 3300, "angle": -38, "r": 1200},
+      {"s": 6700, "angle": 58, "r": 1200},
+      {"s": 11900, "angle": -52, "r": 1200}
+    ]
+  },
+  "terrain": {
+    "kind": "mountain",
+    "from": 2300,
+    "to": 14300,
+    "forks": [
+      [4300, 7300],
+      [9300, 12100]
+    ],
+    "lakes": [
+      [3050, 4100],
+      [7600, 8800],
+      [12500, 13300]
+    ]
+  },
+  "labels": [
+    {"text": "Belt begins", "x": -430, "s": 2900},
+    {"text": "Two valleys: pick one", "x": 430, "s": 5700},
+    {"text": "Bunker", "x": 330, "s": 15100, "target": true}
+  ],
+  "spawns": [
+    {"kind": "truck", "x": -52, "s": 2150, "moving": true},
+    {"kind": "truck", "x": -60, "s": 2190, "moving": true},
+    {"kind": "manpad", "x": -105, "s": 3150},
+    {"kind": "tel", "x": -14, "s": 5012, "group": "alpha"},
+    {"kind": "samr", "x": -4, "s": 5050, "group": "alpha"},
+    {"kind": "tel", "x": 3, "s": 5092, "group": "alpha"},
+    {"kind": "zsu", "x": -122, "s": 5650},
+    {"kind": "ewr", "x": 4, "s": 6250, "primary": true},
+    {"kind": "manpad", "x": 121, "s": 6900},
+    {"kind": "hind", "x": 64, "s": 8000, "alt": 34},
+    {"kind": "tel", "x": -115, "s": 8915, "group": "bravo"},
+    {"kind": "tel", "x": -50, "s": 8925, "group": "bravo"},
+    {"kind": "samr", "x": -94, "s": 8950, "group": "bravo"},
+    {"kind": "truck", "x": -41, "s": 9250, "moving": true},
+    {"kind": "truck", "x": -51, "s": 9285, "moving": true},
+    {"kind": "truck", "x": -61, "s": 9320, "moving": true},
+    {"kind": "zsu", "x": 112, "s": 10150},
+    {"kind": "flanker", "x": 40, "s": 10300, "alt": 120},
+    {"kind": "ewr", "x": -5, "s": 10900, "primary": true},
+    {"kind": "tel", "x": 55, "s": 12215, "group": "charlie"},
+    {"kind": "tel", "x": 119, "s": 12225, "group": "charlie"},
+    {"kind": "samr", "x": 77, "s": 12250, "group": "charlie"},
+    {"kind": "zsu", "x": -115, "s": 13500},
+    {"kind": "manpad", "x": -35, "s": 13750},
+    {"kind": "tel", "x": -160, "s": 14672, "group": "delta"},
+    {"kind": "tel", "x": -98, "s": 14680, "group": "delta"},
+    {"kind": "samr", "x": -130, "s": 14700, "group": "delta"},
+    {"kind": "truck", "x": -20, "s": 15080},
+    {"kind": "truck", "x": 2, "s": 15092},
+    {"kind": "fuel", "x": -32, "s": 15106},
+    {"kind": "fuel", "x": -60, "s": 15106},
+    {"kind": "bunker", "x": 30, "s": 15150, "primary": true},
+    {"kind": "zsu", "x": -60, "s": 15260},
+    {"kind": "manpad", "x": 130, "s": 15330},
+    {"kind": "flanker", "x": -60, "s": 16300, "alt": 110}
+  ],
+  "scramble": [
+    {"kind": "flanker", "x": 70, "alt": 115}
+  ],
+  "interceptors": [
+    {"kind": "flanker", "x": -60, "s": 5000, "alt": 115},
+    {"kind": "flanker", "x": 80, "s": 8500, "alt": 120},
+    {"kind": "flanker", "x": -40, "s": 11900, "alt": 115},
+    {"kind": "flanker", "x": 50, "s": 13600, "alt": 120}
+  ],
+  "tankers": [
+    {"x": 0, "s": 3000, "y": 120},
+    {"x": 0, "s": 7700, "y": 130},
+    {"x": 0, "s": 11400, "y": 130},
+    {"x": 0, "s": 14150, "y": 120}
+  ],
+  "roads": [
+    [[40, -300], [60, 800], [90, 1700], [60, 14250], [-10, 14600], [0, 15000], [60, 15600], [40, 16600], [20, 18200]],
+    [[0, 15000], [-120, 14720]],
+    [[-900, 1500], [-300, 1560], [90, 1700]]
+  ],
+  "towns": [
+    {"x": 150, "s": 1250, "r": 95, "n": 34},
+    {"x": 171, "s": 7350, "r": 60, "n": 18},
+    {"x": 16, "s": 13000, "r": 50, "n": 14},
+    {"x": -190, "s": 16500, "r": 90, "n": 32}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "ewr":     { "name": "Early-warning radar", "short": "EWR",  "hp": 60,  "radius": 11, "rewardK": 700, "radar": 1000, "emits": "search" },
+  "samr":    { "name": "Fire-control radar",  "short": "SA-10","hp": 70,  "radius": 9,  "rewardK": 900, "radar": 780, "emits": "track" },
+  "tel":     { "name": "Missile launcher",    "short": "TEL",  "hp": 60,  "radius": 9,  "rewardK": 250 },
+  "zsu":     { "name": "Radar-aimed flak gun","short": "ZSU",  "hp": 70,  "radius": 8,  "rewardK": 200,  "radar": 560, "emits": "gun", "attack": { "speed": 9, "hold": 330, "reload": 0, "rounds": 0, "damage": 0, "shell": 0 } },
+  "manpad":  { "name": "Shoulder-missile team","short": "IR",  "hp": 12,  "radius": 6,  "rewardK": 60 },
+  "truck":   { "name": "Supply truck",        "short": "TRK",  "hp": 22,  "radius": 7,  "rewardK": 40 },
+  "fuel":    { "name": "Fuel tank",           "short": "FUEL", "hp": 45,  "radius": 10, "rewardK": 150 },
+  "shelter": { "name": "Missile shelter",     "short": "TGT",  "hp": 260, "radius": 13, "rewardK": 2000, "hardened": true },
+  "bunker":  { "name": "Command bunker",      "short": "TGT",  "hp": 250, "radius": 13, "rewardK": 2200, "hardened": true },
+  "parked":  { "name": "Parked fighter",      "short": "JET",  "hp": 40,  "radius": 11, "rewardK": 500 },
+  "boat":    { "name": "Patrol boat",         "short": "BOAT", "hp": 85,  "radius": 11, "rewardK": 250,  "radar": 420, "emits": "gun" },
+  "corvette":{ "name": "Missile corvette",    "short": "SHIP", "hp": 260, "radius": 20, "rewardK": 1200, "radar": 640, "emits": "track" },
+  "flanker": { "name": "Su-35",               "short": "SU-35","hp": 90,  "radius": 12, "rewardK": 800, "radar": 600, "emits": "air" },
+  "hind":    { "name": "Mi-24",               "short": "MI-24","hp": 75,  "radius": 10, "rewardK": 350, "attack": { "speed": 30, "hold": 210, "reload": 4.0, "rounds": 7, "damage": 0.5, "shell": 420 } },
+
+  "backfire":{ "name": "Tu-22M3 bomber",      "short": "TU-22", "hp": 130, "radius": 17, "rewardK": 700, "gunShare": 0.3 },
+  "bear":    { "name": "Tu-95 bomber",        "short": "TU-95", "hp": 200, "radius": 20, "rewardK": 1000, "gunShare": 0.3 },
+  "asm":     { "name": "Anti-ship missile",   "short": "ASM",   "hp": 14,  "radius": 9,  "rewardK": 600 },
+
+  "tank":     { "name": "T-72 tank",          "short": "TANK", "hp": 95,  "radius": 8,  "rewardK": 350, "attack": { "speed": 9, "hold": 235, "reload": 7.5, "rounds": 1, "damage": 8, "shell": 420, "heavy": true } },
+  "bmp":      { "name": "BMP-2",              "short": "BMP",  "hp": 48,  "radius": 7.5,"rewardK": 220, "attack": { "speed": 10, "hold": 195, "reload": 3.6, "rounds": 5, "damage": 0.75, "shell": 460 } },
+  "technical":{ "name": "Gun truck",          "short": "GUN",  "hp": 20,  "radius": 6.5,"rewardK": 90,  "attack": { "speed": 15, "hold": 150, "reload": 3.0, "rounds": 6, "damage": 0.3, "shell": 400, "flak": true } },
+
+  "mrap":     { "name": "Armoured truck",     "short": "",     "hp": 100, "radius": 7,  "rewardK": 0, "friend": true },
+  "hauler":   { "name": "Supply truck",       "short": "",     "hp": 80,  "radius": 7,  "rewardK": 0, "friend": true },
+  "carrier":  { "name": "Aircraft carrier",   "short": "",     "hp": 9000,"radius": 60, "rewardK": 0, "friend": true },
+  "destroyer":{ "name": "Destroyer",          "short": "",     "hp": 3000,"radius": 30, "rewardK": 0, "friend": true }
+}

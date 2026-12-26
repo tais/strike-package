@@ -1,0 +1,83 @@
+{
+  "id": "convoy",
+  "name": "Convoy",
+  "kind": "defend",
+  "look": "desert", "setting": "Day, desert valley",
+  "goal": {"hud": "CONVOY", "one": "", "all": "", "missed": "The convoy was overrun", "won": "The convoy got through", "tip": "Hit whatever has stopped to shoot first: it is marked in amber."},
+  "placed": "map",
+  "suits": "Made for the A-10C. Bring weapons for vehicles.",
+  "length": 9334.5448015332,
+  "seed": 23,
+  "bonusK": 2500,
+  "briefing": "Five friendly vehicles are stuck at a blown bridge in the Tamur valley, and enemy armour is closing in from every side. Circle overhead and hold it off until they can move.",
+  "route": {
+    "turns": [
+      {"s": 3362.102355, "angle": -240, "r": 440},
+      {"s": 6729.374756, "angle": 240, "r": 440}
+    ],
+    "loop": {"from": 2600, "to": 9334.5448015332}
+  },
+  "terrain": {
+    "kind": "valley",
+    "x": 0,
+    "z": -2600,
+    "heading": -30,
+    "length": 1500,
+    "width": 800
+  },
+  "center": {
+    "x": 0,
+    "s": 2600
+  },
+  "labels": [
+    {"text": "Convoy", "x": 0, "s": 2600, "target": true}
+  ],
+  "spawns": [
+    {"kind": "mrap", "x": 4, "s": 2560},
+    {"kind": "mrap", "x": 3, "s": 2580},
+    {"kind": "hauler", "x": 1, "s": 2602},
+    {"kind": "hauler", "x": -2, "s": 2626},
+    {"kind": "mrap", "x": -8, "s": 2648},
+    {"kind": "truck", "x": -671, "s": 3702},
+    {"kind": "truck", "x": -638, "s": 3733},
+    {"kind": "fuel", "x": -674, "s": 3752},
+    {"kind": "truck", "x": -516, "s": 3734},
+    {"kind": "truck", "x": 671, "s": 1498},
+    {"kind": "truck", "x": 638, "s": 1467},
+    {"kind": "fuel", "x": 674, "s": 1448},
+    {"kind": "truck", "x": 516, "s": 1466}
+  ],
+  "waves": [
+    {"at": 0, "text": "Gun trucks from the north-west", "units": [{"kind": "technical", "n": 3, "from": -30, "dist": 1200}]},
+    {"at": 32, "text": "Tanks from the south-east", "units": [{"kind": "tank", "n": 3, "from": 150, "dist": 1150}]},
+    {"at": 74, "text": "Helicopters and gun trucks from the east pass", "units": [{"kind": "hind", "n": 2, "from": 62, "dist": 1500}, {"kind": "technical", "n": 2, "from": 62, "dist": 1100}, {"kind": "manpad", "n": 1, "from": 40, "dist": 520}]},
+    {"at": 116, "text": "Armour from the north-west and the west pass", "units": [{"kind": "tank", "n": 2, "from": -32, "dist": 1180}, {"kind": "bmp", "n": 2, "from": 240, "dist": 950}]},
+    {"at": 158, "text": "Last push: tanks from both ends of the valley", "units": [{"kind": "tank", "n": 2, "from": -28, "dist": 1150}, {"kind": "tank", "n": 2, "from": 152, "dist": 1150}, {"kind": "zsu", "n": 1, "from": -34, "dist": 1260}]}
+  ],
+  "moreTankers": 1,
+  "scramble": [],
+  "interceptors": [
+    {"kind": "flanker", "x": 60, "s": 0, "alt": 95},
+    {"kind": "flanker", "x": -70, "s": 0, "alt": 100},
+    {"kind": "flanker", "x": 80, "s": 0, "alt": 95},
+    {"kind": "flanker", "x": -40, "s": 0, "alt": 100}
+  ],
+  "tankers": [
+    {"x": 40, "s": 6387, "y": 120},
+    {"x": 40, "s": 9755, "y": 120},
+    {"x": 40, "s": 13122, "y": 120},
+    {"x": 40, "s": 16489, "y": 120},
+    {"x": 40, "s": 19856, "y": 120},
+    {"x": 40, "s": 23224, "y": 120}
+  ],
+  "roads": [
+    [[60, -300], [70, 900], [14, 1900], [4, 2560], [0, 2640], [-150, 2960], [-520, 3560], [-1080, 4480], [-1500, 5300]],
+    [[-1500, 1900], [-760, 2230], [4, 2590], [760, 3010], [1500, 3500]]
+  ],
+  "towns": [
+    {"x": -560, "s": 3260, "r": 95, "n": 44},
+    {"x": 420, "s": 2010, "r": 80, "n": 34},
+    {"x": -330, "s": 2060, "r": 55, "n": 18},
+    {"x": 560, "s": 3180, "r": 60, "n": 20}
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "id": "bomber-intercept",
+  "name": "Bomber intercept",
+  "kind": "intercept",
+  "look": "dusk",
+  "setting": "Dusk, open sea",
+  "placed": "route",
+  "goal": {
+    "hud": "BOMBERS",
+    "one": "Bomber down.",
+    "all": "That was the last bomber. The fleet is safe.",
+    "missed": "The fleet was hit too often",
+    "won": "The fleet is still afloat",
+    "tip": "Bombers launch when the countdown ends, so go for the nearest first. A launched missile can still be shot down."
+  },
+  "suits": "Made for the F-15EX. Bring air-to-air missiles; the A-10C has little more than its gun.",
+  "length": 20400,
+  "seed": 57,
+  "bonusK": 2400,
+  "fleet": 4,
+  "briefing": "Six raids of bombers are heading for our carrier group with anti-ship missiles. Meet them over the open sea and bring them down before they launch. The fleet can survive three hits, not four.",
+  "route": {
+    "turns": [
+      {"s": 4300, "angle": 34, "r": 1500},
+      {"s": 8300, "angle": -46, "r": 1500},
+      {"s": 12200, "angle": 26, "r": 1500},
+      {"s": 15600, "angle": -24, "r": 1500}
+    ]
+  },
+  "terrain": {
+    "kind": "sea",
+    "islands": [
+      {"x": -210, "s": 1150, "r": 120, "h": 44},
+      {"x": 330, "s": 2650, "r": 190, "h": 78},
+      {"x": -330, "s": 4150, "r": 160, "h": 62},
+      {"x": 130, "s": 5650, "r": 70, "h": 20},
+      {"x": -150, "s": 5900, "r": 52, "h": 14},
+      {"x": 350, "s": 7500, "r": 210, "h": 92},
+      {"x": -300, "s": 9600, "r": 150, "h": 54},
+      {"x": 250, "s": 11400, "r": 110, "h": 38},
+      {"x": -380, "s": 13100, "r": 200, "h": 84},
+      {"x": 330, "s": 14600, "r": 150, "h": 58},
+      {"x": -330, "s": 16600, "r": 180, "h": 70}
+    ]
+  },
+  "labels": [
+    {"text": "First raid", "x": -330, "s": 2300},
+    {"text": "Last raid", "x": -420, "s": 15400},
+    {"text": "Carrier group", "x": 0, "s": 19500, "target": true}
+  ],
+  "raids": [
+    {"s": 900, "text": "Two bombers ahead. Stop them before they launch.", "launch": 26, "bombers": [{"kind": "backfire", "x": -52, "ahead": 111, "alt": 58}, {"kind": "backfire", "x": 58, "ahead": 145, "alt": 65}], "fighters": []},
+    {"s": 3500, "text": "Three more, with an escort.", "launch": 26, "bombers": [{"kind": "backfire", "x": 0, "ahead": 155, "alt": 67}, {"kind": "backfire", "x": -88, "ahead": 112, "alt": 58}, {"kind": "backfire", "x": 88, "ahead": 112, "alt": 60}], "fighters": [{"x": 60, "alt": 110}]},
+    {"s": 6000, "text": "Three Tu-95s. Slow to launch, hard to bring down.", "launch": 31, "bombers": [{"kind": "bear", "x": -8, "ahead": 155, "alt": 72}, {"kind": "bear", "x": -116, "ahead": 111, "alt": 61}, {"kind": "bear", "x": 112, "ahead": 116, "alt": 65}], "fighters": [{"x": -90, "alt": 110}]},
+    {"s": 8900, "text": "Two pairs, left and right. Pick one, then cross over.", "launch": 27, "bombers": [{"kind": "backfire", "x": -165, "ahead": 114, "alt": 58}, {"kind": "backfire", "x": -110, "ahead": 146, "alt": 65}, {"kind": "backfire", "x": 165, "ahead": 114, "alt": 60}, {"kind": "backfire", "x": 110, "ahead": 146, "alt": 67}], "fighters": [{"x": 0, "alt": 112}]},
+    {"s": 11500, "text": "Four more, mixed, with two fighters.", "launch": 29, "bombers": [{"kind": "bear", "x": -62, "ahead": 153, "alt": 72}, {"kind": "bear", "x": 62, "ahead": 153, "alt": 69}, {"kind": "backfire", "x": -150, "ahead": 107, "alt": 56}, {"kind": "backfire", "x": 150, "ahead": 107, "alt": 60}], "fighters": [{"x": -60, "alt": 112}, {"x": 80, "alt": 108}]},
+    {"s": 14300, "text": "Last raid: five bombers.", "launch": 29, "bombers": [{"kind": "backfire", "x": 0, "ahead": 164, "alt": 72}, {"kind": "backfire", "x": -70, "ahead": 135, "alt": 65}, {"kind": "backfire", "x": 70, "ahead": 135, "alt": 63}, {"kind": "backfire", "x": -145, "ahead": 106, "alt": 56}, {"kind": "backfire", "x": 145, "ahead": 106, "alt": 58}], "fighters": [{"x": -90, "alt": 115}, {"x": 90, "alt": 115}]}
+  ],
+  "spawns": [
+    {"kind": "boat", "x": 70, "s": 3350},
+    {"kind": "corvette", "x": -40, "s": 6750},
+    {"kind": "boat", "x": -90, "s": 10350},
+    {"kind": "destroyer", "x": -190, "s": 19050},
+    {"kind": "carrier", "x": 30, "s": 19560},
+    {"kind": "destroyer", "x": 215, "s": 19820},
+    {"kind": "boat", "x": 100, "s": 13800}
+  ],
+  "scramble": [],
+  "interceptors": [
+    {"kind": "flanker", "x": -70, "s": 0, "alt": 105},
+    {"kind": "flanker", "x": 80, "s": 0, "alt": 110},
+    {"kind": "flanker", "x": 70, "s": 0, "alt": 110},
+    {"kind": "flanker", "x": -80, "s": 0, "alt": 115}
+  ],
+  "moreTankers": 1,
+  "tankers": [
+    {"x": 0, "s": 2700, "y": 118},
+    {"x": 0, "s": 5200, "y": 118},
+    {"x": 0, "s": 7600, "y": 118},
+    {"x": 0, "s": 10100, "y": 118},
+    {"x": 0, "s": 12600, "y": 118},
+    {"x": 0, "s": 15000, "y": 118}
+  ],
+  "roads": [],
+  "towns": []
+}

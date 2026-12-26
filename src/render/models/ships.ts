@@ -1,0 +1,71 @@
+import * as THREE from 'three/webgpu';
+import { box, canvasTexture, cyl, loft, merge, outward, weather, type UvFrame } from './kit.ts';
+import { makePlayerJet } from './jets.ts';
+import type { UnitModel } from './enemies.ts';
+
+const cache = new Map<string, any>();
+const once = <T>(k: string, f: () => T): T => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k) as T; };
+const std = (o: THREE.MeshStandardNodeMaterialParameters) => new THREE.MeshStandardNodeMaterial(o);
+const grey = () => once('grey', () => std({ map: canvasTexture(512, 512, (c) => { c.fillStyle = '#7d868b'; c.fillRect(0, 0, 512, 512); weather(c, 512, 512, 2, 7); }), roughness: 0.7, metalness: 0.1 }));
+const dark = () => once('dark', () => std({ color: 0x1b1f21, roughness: 0.7 }));
+const lamp = () => once('lamp', () => new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(3.4, 2.5, 1.4) }));
+function assemble(parts: [THREE.BufferGeometry, THREE.Material][]) { const g = new THREE.Group(); for (const [geo, mat] of parts) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); } return g; }
+const pole = (r: number, h: number, x: number, y: number, z: number) => { const c = cyl(r * 0.5, r, h, 8); c.translate(x, y + h / 2, z); return c; };
+
+/** Outline of the flight deck in metres: x to starboard, z back from the bow. The left side carries the angled deck. */
+const DECK: [number, number][] = [[-13, 0], [13, 0], [21, 14], [22, 60], [33, 84], [37, 100], [37, 232], [30, 250], [29, 318], [20, 332], [-20, 332], [-29, 326], [-33, 250], [-41, 210], [-41, 132], [-33, 104], [-21, 74], [-20, 20]];
+const L = 332;
+
+function deckTexture() {
+  return canvasTexture(1024, 2048, (c) => {
+    const X = (x: number) => 512 + x * 11.6, Z = (z: number) => 24 + z * 6; c.fillStyle = '#3d4144'; c.fillRect(0, 0, 1024, 2048); weather(c, 1024, 2048, 3, 19);
+    const line = (p: number[][], w: number, col: string, dash: number[] = []) => { c.strokeStyle = col; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); p.forEach(([x, z], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z)))); c.stroke(); c.setLineDash([]); };
+    // Rubber on the landing area, then its edges and centre line, nine degrees to port.
+    const at = (a: number, s: number): number[] => { const h = 0.157; return [8 - Math.sin(h) * a + Math.cos(h) * s, 322 - Math.cos(h) * a - Math.sin(h) * s]; };
+    line([at(30, 0), at(130, 0)], 100, 'rgba(18,18,18,0.35)'); for (const s of [-13, 13]) line([at(4, s), at(232, s)], 7, 'rgba(228,228,220,0.9)'); line([at(6, 0), at(236, 0)], 6, 'rgba(222,190,70,0.9)', [34, 22]); line([at(4, -13), at(4, 13)], 7, 'rgba(228,228,220,0.9)');
+    for (const a of [42, 54, 66, 78]) line([at(a, -15), at(a, 15)], 3, 'rgba(12,12,12,0.9)');
+    // Four catapults with their blast deflectors.
+    for (const [x0, z0, x1, z1] of [[9, 96, 7, 6], [-6, 96, -7, 6], [-24, 208, -33, 116], [-14, 214, -26, 118]]) { line([[x0, z0], [x1, z1]], 9, 'rgba(20,21,22,0.95)'); line([[x0, z0], [x1, z1]], 2.4, 'rgba(150,154,156,0.9)'); line([[x0 - 6, z0 + 6], [x0 + 6, z0 + 6]], 12, 'rgba(94,98,100,0.95)'); }
+    // Four lifts.
+    c.strokeStyle = 'rgba(200,204,200,0.65)'; c.lineWidth = 3; for (const [x, z] of [[22, 92], [22, 128], [22, 246], [-40, 246]]) c.strokeRect(X(x), Z(z), 15 * 11.6, 24 * 6);
+    line([[17, 100], [17, 250]], 4, 'rgba(180,60,50,0.8)', [16, 12]);
+  });
+}
+
+/** A Nimitz class carrier with part of its air group on deck. */
+export function makeCarrier(): UnitModel {
+  const g = once('carrier', () => {
+    const f: UvFrame = { length: L, halfWidth: 40 };
+    const hull = outward(loft([{ X: 6, w: 0.6, y: 12, top: 4, bot: 14, nt: 5, nb: 1.5 }, { X: 34, w: 9, y: 12, top: 4, bot: 16, nt: 8, nb: 1.6 }, { X: 90, w: 18, y: 11, top: 5, bot: 16, nt: 9, nb: 2.4 }, { X: 250, w: 20, y: 11, top: 5, bot: 16, nt: 9, nb: 3 }, { X: 322, w: 17, y: 11, top: 5, bot: 13, nt: 9, nb: 3 }], f, 26));
+    const shape = new THREE.Shape(DECK.map(([x, z]) => new THREE.Vector2(x, -z))), slab = new THREE.ExtrudeGeometry(shape, { depth: 3.4, bevelEnabled: false }); slab.rotateX(-Math.PI / 2); slab.translate(0, 15.6, 0);
+    const top = new THREE.ShapeGeometry(shape); top.rotateX(-Math.PI / 2); top.translate(0, 19.06, 0);
+    const p = top.getAttribute('position'), uv = top.getAttribute('uv'); for (let i = 0; i < p.count; i++) uv.setXY(i, (512 + p.getX(i) * 11.6) / 1024, 1 - (24 + p.getZ(i) * 6) / 2048);
+    const island = [box(8.6, 10, 30, 32, 24, 186), box(9.6, 4.4, 24, 32, 31, 184), box(8.2, 3.6, 17, 32, 35, 182), box(5.4, 3, 9, 32.4, 38, 181), pole(1.4, 17, 32.5, 38, 184), pole(0.9, 13, 32, 24, 206), box(9.5, 0.4, 0.5, 32.5, 49, 184), box(6.2, 0.4, 0.5, 32.5, 52, 184), box(5.4, 3.6, 0.7, 32.2, 38, 206)];
+    const dome = new THREE.SphereGeometry(2.1, 16, 12); dome.translate(32.5, 43, 189.5);
+    const glassy = [box(9.9, 1.3, 24.2, 32, 32.1, 184), box(8.5, 1.1, 17.2, 32, 35.6, 182)], sponson = [box(5, 3.2, 22, -30, 14, 292), box(5, 3.2, 20, 27, 14, 300), box(4, 3, 20, 20, 14.2, 46), box(4, 3, 18, -20, 14.2, 50)];
+    const lights: THREE.BufferGeometry[] = []; const h = 0.157; for (let a = 4; a < 236; a += 15) for (const s of [-14, 14]) lights.push(box(0.55, 0.3, 0.55, 8 - Math.sin(h) * a + Math.cos(h) * s, 19.3, 322 - Math.cos(h) * a - Math.sin(h) * s));
+    for (let i = 0; i < 9; i++) lights.push(box(0.12, 0.6, 1.0, 27.55, 24 + (i % 3) * 2.6, 176 + i * 2.6));
+    return { h: merge([hull, slab, ...island, dome, ...sponson], L / 2), d: merge(glassy, L / 2), t: merge([top], L / 2), l: merge(lights, L / 2), m: std({ map: deckTexture(), roughness: 0.93 }) };
+  });
+  const root = assemble([[g.h, grey()], [g.d, dark()], [g.t, g.m]]), l = new THREE.Mesh(g.l, lamp()); root.add(l);
+  // Jets parked along the bow and behind the island, noses toward the middle.
+  for (const [x, z, r] of [[16, 22, 2.5], [17, 38, 2.5], [17.5, 54, 2.5], [30, 262, 2.1], [29, 280, 2.1], [27, 298, 2.1], [-33, 262, -2.4], [-31, 280, -2.4]]) { const j = makePlayerJet('f35a', 'strike').root; j.position.set(x, 20.7, z - L / 2); j.rotation.y = r; root.add(j); }
+  return { root };
+}
+
+/** Arleigh Burke class destroyer: sharp raked bow, a solid block of a bridge with flat radar faces, two funnels. */
+export function makeDestroyer(): UnitModel {
+  const g = once('destroyer', () => {
+    const l = 155, f: UvFrame = { length: l, halfWidth: 12 };
+    const hull = outward(loft([{ X: 0, w: 0.3, y: 9.4, top: 0.4, bot: 6, nt: 6, nb: 1.5 }, { X: 20, w: 5.2, y: 8.2, top: 0.3, bot: 10, nt: 8, nb: 1.7 }, { X: 55, w: 9.6, y: 6.8, top: 0.3, bot: 10, nt: 9, nb: 2.2 }, { X: 118, w: 9.8, y: 5.6, top: 0.3, bot: 9, nt: 9, nb: 2.8 }, { X: 155, w: 8, y: 5.4, top: 0.3, bot: 8, nt: 9, nb: 2.8 }], f, 26));
+    const block = new THREE.CylinderGeometry(6.6, 8.8, 11, 8, 1); block.rotateY(Math.PI / 8); block.scale(1, 1, 1.25); block.translate(0, 12.4, 50);
+    const funnel = (z: number) => { const c = new THREE.CylinderGeometry(2.4, 3.6, 6.4, 4, 1); c.rotateY(Math.PI / 4); c.scale(1, 1, 1.35); c.translate(0, 14.4, z); return c; };
+    const mast = cyl(0.3, 0.9, 19, 8); mast.rotateX(0.14); mast.translate(0, 24, 60);
+    return {
+      h: merge([hull, block, box(10, 5, 15, 0, 9.2, 62), box(12.5, 5.4, 34, 0, 9.2, 82), funnel(74), funnel(92), box(12.6, 6.4, 15, 0, 9.2, 108), mast, box(9, 0.4, 0.5, 0, 27, 60.4), box(3.4, 2.6, 4.6, 0, 9.8, 22), box(5.5, 0.35, 0.4, 0, 30.5, 61)], l / 2),
+      d: merge([box(10.2, 1.2, 0.3, 0, 16.6, 41), box(0.45, 0.45, 8, 0, 10.8, 16), box(8.4, 0.3, 12, 0, 8.6, 33), box(8.4, 0.3, 10, 0, 6.2, 122), ...[74, 92].map((z) => box(3.6, 0.6, 5, 0, 17.6, z)), ...[-1, 1].map((s) => { const p = box(3.6, 3.6, 0.3, s * 5.6, 14, 42.6, s * -0.75); return p; })], l / 2),
+      l: merge([box(0.4, 0.6, 0.4, 0, 33, 61.5), ...[60, 74, 88].flatMap((z) => [-1, 1].map((s) => box(0.12, 0.5, 0.8, s * 6.4, 10, z)))], l / 2), deck: merge([box(15.6, 0.1, 27, 0, 5.8, 140)], l / 2),
+    };
+  });
+  const root = assemble([[g.h, grey()], [g.d, dark()], [g.deck, dark()]]); root.add(new THREE.Mesh(g.l, lamp())); return { root };
+}

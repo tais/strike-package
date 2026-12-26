@@ -1,0 +1,227 @@
+import * as THREE from 'three/webgpu';
+import { both, canvasTexture, loft, merge, outward, surface, tube, weather, type P3, type SurfaceDef, type UvFrame } from './kit.ts';
+
+/**
+ * F-35A Lightning II, laid out from its published dimensions:
+ * 15.7 m long, 10.7 m span, 42.7 m² wing, 6.9 m tailplane span.
+ */
+const LEN = 15.7, F: UvFrame = { length: LEN, halfWidth: 5.6 };
+const CENTRE = 8.6;
+
+const WING: SurfaceDef = { rootLE: [1.35, 0.06, 5.62], tipLE: [5.33, -0.02, 8.92], tipTE: [5.33, -0.02, 10.62], rootTE: [1.35, 0.06, 11.62], thick: 0.34, tipThick: 0.07 };
+const STAB: SurfaceDef = { rootLE: [1.18, 0, 12.05], tipLE: [3.44, -0.04, 13.83], tipTE: [3.44, -0.04, 15.02], rootTE: [1.18, 0, 15.62], thick: 0.17, tipThick: 0.05 };
+const FIN: SurfaceDef = { rootLE: [1.22, 0.42, 9.95], tipLE: [2.18, 2.74, 12.35], tipTE: [2.18, 2.74, 13.75], rootTE: [1.22, 0.42, 13.25], thick: 0.2, tipThick: 0.07, side: true };
+
+let cache: { geo: Record<string, THREE.BufferGeometry>; mat: Record<string, THREE.Material> } | null = null;
+
+function build() {
+  // Forward fuselage, blended into the boxy centre section and round engine bay.
+  const body = loft([
+    { X: 0.0, w: 0.015, y: -0.3, top: 0.015, bot: 0.015, nt: 1.7, nb: 1.8 },
+    { X: 0.35, w: 0.22, y: -0.29, top: 0.16, bot: 0.15, nt: 1.7, nb: 1.8 },
+    { X: 1.0, w: 0.47, y: -0.26, top: 0.36, bot: 0.32, nt: 1.7, nb: 1.8 },
+    { X: 1.9, w: 0.7, y: -0.2, top: 0.54, bot: 0.48, nt: 1.75, nb: 1.9 },
+    { X: 3.0, w: 0.88, y: -0.12, top: 0.64, bot: 0.66, nt: 1.8, nb: 2.1 },
+    { X: 4.3, w: 1.06, y: -0.04, top: 0.72, bot: 0.86, nt: 1.9, nb: 2.4 },
+    { X: 5.6, w: 1.42, y: 0.02, top: 0.76, bot: 0.98, nt: 2.1, nb: 2.8 },
+    { X: 7.0, w: 1.66, y: 0.04, top: 0.8, bot: 1.0, nt: 2.2, nb: 3.0 },
+    { X: 9.0, w: 1.7, y: 0.04, top: 0.8, bot: 0.96, nt: 2.2, nb: 3.0 },
+    { X: 10.8, w: 1.62, y: 0.03, top: 0.76, bot: 0.86, nt: 2.1, nb: 2.7 },
+    { X: 12.2, w: 1.36, y: 0.02, top: 0.72, bot: 0.76, nt: 2.0, nb: 2.2 },
+    { X: 13.1, w: 0.94, y: 0.02, top: 0.69, bot: 0.7, nt: 2.0, nb: 2.0 },
+  ], F, 40, { smooth: 5 });
+
+  // Raised spine behind the cockpit, fading out ahead of the engine.
+  const spine = loft([
+    { X: 4.3, w: 0.42, y: 0.42, top: 0.42, bot: 0.3, nt: 2.0 },
+    { X: 5.1, w: 0.62, y: 0.44, top: 0.55, bot: 0.3, nt: 2.0 },
+    { X: 6.4, w: 0.82, y: 0.44, top: 0.55, bot: 0.3, nt: 2.0 },
+    { X: 8.2, w: 0.86, y: 0.42, top: 0.45, bot: 0.3, nt: 2.0 },
+    { X: 10.4, w: 0.8, y: 0.38, top: 0.4, bot: 0.3, nt: 2.0 },
+    { X: 12.4, w: 0.66, y: 0.26, top: 0.44, bot: 0.3, nt: 2.0 },
+  ], F, 26);
+
+  // Intake trunks with the raked, forward-swept lip.
+  const trunk = loft([
+    { X: 4.62, x: 1.2, w: 0.43, y: -0.12, top: 0.42, bot: 0.66, nt: 3.2, nb: 3.0 },
+    { X: 5.4, x: 1.24, w: 0.46, y: -0.1, top: 0.5, bot: 0.76, nt: 3.0, nb: 3.0 },
+    { X: 6.6, x: 1.26, w: 0.48, y: -0.06, top: 0.56, bot: 0.8, nt: 2.6, nb: 3.0 },
+    { X: 8.4, x: 1.2, w: 0.52, y: -0.04, top: 0.56, bot: 0.78, nt: 2.4, nb: 3.0 },
+    { X: 10.6, x: 1.05, w: 0.52, y: 0, top: 0.46, bot: 0.66, nt: 2.2, nb: 2.6 },
+  ], F, 24, { capFront: false });
+  rake(trunk, 4.62, 5.4);
+  // The F-35A alone carries the gun in a blister over the left intake.
+  const blister = loft([
+    { X: 5.7, x: -1.22, w: 0.05, y: 0.36, top: 0.05, bot: 0.05 },
+    { X: 6.3, x: -1.22, w: 0.22, y: 0.36, top: 0.27, bot: 0.1 },
+    { X: 7.5, x: -1.2, w: 0.27, y: 0.36, top: 0.31, bot: 0.1 },
+    { X: 9.4, x: -1.12, w: 0.05, y: 0.34, top: 0.1, bot: 0.05 },
+  ], F, 14);
+
+  // Tail booms that carry the fins and tailplanes past the nozzle.
+  const boom = loft([
+    { X: 10.4, x: 1.22, w: 0.42, y: 0.02, top: 0.42, bot: 0.5, nt: 2.4, nb: 2.6 },
+    { X: 12.2, x: 1.2, w: 0.34, y: 0.02, top: 0.36, bot: 0.4, nt: 2.4, nb: 2.6 },
+    { X: 13.8, x: 1.16, w: 0.24, y: 0, top: 0.22, bot: 0.26, nt: 2.2, nb: 2.4 },
+    { X: 14.75, x: 1.12, w: 0.1, y: -0.02, top: 0.08, bot: 0.1 },
+  ], F, 18);
+
+  const skin = merge([
+    outward(body), outward(spine, 0, 0.44), ...both(outward(trunk, 1.22, -0.05)), outward(blister, -1.2, 0.36), ...both(outward(boom, 1.2)),
+    ...both(surface(WING, F)), ...both(surface(STAB, F)),
+  ], CENTRE);
+
+  const finGeo = surface(FIN, F); finGeo.userData.side = true;
+  const fins = merge(both(finGeo), CENTRE);
+
+  const canopy = loft([
+    { X: 2.0, w: 0.03, y: 0.26, top: 0.03, bot: 0.02 },
+    { X: 2.45, w: 0.29, y: 0.28, top: 0.3, bot: 0.1, nt: 2.1 },
+    { X: 3.1, w: 0.42, y: 0.32, top: 0.52, bot: 0.12, nt: 2.1 },
+    { X: 3.9, w: 0.47, y: 0.38, top: 0.62, bot: 0.12, nt: 2.1 },
+    { X: 4.7, w: 0.45, y: 0.42, top: 0.57, bot: 0.12, nt: 2.1 },
+    { X: 5.15, w: 0.36, y: 0.44, top: 0.46, bot: 0.1, nt: 2.0 },
+  ], F, 26);
+  const glass = merge([outward(canopy, 0, 0.35)], CENTRE);
+
+  // Canopy bow frame, intake ducts, electro-optical window, nozzle bore.
+  const bow = new THREE.TorusGeometry(0.455, 0.022, 6, 22, Math.PI); bow.scale(1, 1.32, 1); bow.rotateX(-0.32); bow.translate(0, 0.36, 3.5);
+  const duct = loft([
+    { X: 4.95, x: 1.2, w: 0.38, y: -0.12, top: 0.36, bot: 0.58, nt: 3, nb: 3 },
+    { X: 5.7, x: 1.1, w: 0.3, y: -0.12, top: 0.3, bot: 0.45, nt: 2.4, nb: 2.4 },
+  ], F, 18, { smooth: 0 });
+  const eots = new THREE.OctahedronGeometry(0.2, 0); eots.scale(1, 0.75, 1.5); eots.translate(0, -0.62, 2.15);
+  const bore = tube(0.5, 0.52, 0.5, 0, 0.02, 13.85, 24, true);
+  const dark = merge([bow, ...both(outward(duct, 1.18, -0.1)), eots, bore], CENTRE);
+
+  // Axisymmetric nozzle with fifteen flaps and a saw-tooth edge.
+  const N = 15, np: number[] = [], nu: number[] = [], ni: number[] = [];
+  const ringN = N * 4;
+  const stations = [[12.85, 0.72], [13.25, 0.7], [13.7, 0.655], [14.12, 0.6]];
+  stations.forEach(([X, r], j) => {
+    for (let i = 0; i <= ringN; i++) {
+      const a = (i / ringN) * Math.PI * 2, tooth = Math.abs(((i % 4) / 4) - 0.5) * 2;
+      const ridge = 1 - 0.018 * (i % 4 === 0 ? 1 : 0);
+      np.push(Math.cos(a) * r * ridge, Math.sin(a) * r * ridge + 0.02, X + (j === 3 ? 0.26 * (1 - tooth) : 0)); nu.push(i / 4, j / 3);
+    }
+  });
+  for (let j = 0; j < 3; j++) for (let i = 0; i < ringN; i++) {
+    const a = j * (ringN + 1) + i, c = a + ringN + 1; ni.push(a, a + 1, c, a + 1, c + 1, c);
+  }
+  const ng = new THREE.BufferGeometry();
+  ng.setAttribute('position', new THREE.Float32BufferAttribute(np, 3)); ng.setAttribute('uv', new THREE.Float32BufferAttribute(nu, 2)); ng.setIndex(ni); ng.computeVertexNormals();
+  const nozzle = merge([outward(ng)], CENTRE);
+
+  const glow = new THREE.CircleGeometry(0.5, 24); glow.translate(0, 0.02, 13.95 - CENTRE);
+
+  // Weapon bay doors: hinged panels on the belly, closed flush.
+  const door = new THREE.BoxGeometry(0.46, 0.035, 3.9); door.translate(0.23, 0, 0);
+
+  const map = skinTexture();
+  const rough = canvasTexture(512, 512, (c) => { c.fillStyle = '#9a9a9a'; c.fillRect(0, 0, 512, 512); weather(c, 512, 512, 1.4, 9); }, false);
+  const mat = {
+    skin: new THREE.MeshStandardNodeMaterial({ map, roughnessMap: rough, roughness: 0.86, metalness: 0.32 }),
+    fins: new THREE.MeshStandardNodeMaterial({ map: finTexture(), roughness: 0.55, metalness: 0.32, side: THREE.DoubleSide }),
+    glass: new THREE.MeshPhysicalNodeMaterial({ color: 0x4a3714, roughness: 0.07, metalness: 0.85, clearcoat: 1, clearcoatRoughness: 0.04 }),
+    dark: new THREE.MeshStandardNodeMaterial({ color: 0x0b0c0e, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }),
+    nozzle: new THREE.MeshStandardNodeMaterial({ color: 0x4c4a48, roughness: 0.42, metalness: 0.85, side: THREE.DoubleSide }),
+    door: new THREE.MeshStandardNodeMaterial({ color: 0xd9dcdc, roughness: 0.6, metalness: 0.1 }),
+  };
+  return { geo: { skin, fins, glass, dark, nozzle, glow, door }, mat };
+}
+
+/** Sweep the intake lip: the outer, lower corner sits further back than the inner top. */
+function rake(g: THREE.BufferGeometry, X0: number, X1: number) {
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const X = p.getZ(i); if (X > X1) continue;
+    const f = 1 - (X - X0) / (X1 - X0);
+    p.setZ(i, X + f * ((p.getX(i) - 0.8) * 0.62 - (p.getY(i) + 0.1) * 0.28 - 0.1));
+  }
+  g.computeVertexNormals();
+}
+
+function skinTexture() {
+  const W = 1536, H = 2048;
+  return canvasTexture(W, H, (c) => {
+    const px = (x: number) => (0.5 + x / (2 * F.halfWidth)) * W, py = (X: number) => (X / LEN) * H;
+    c.fillStyle = '#595f64'; c.fillRect(0, 0, W, H);
+    weather(c, W, H, 1.6);
+    const poly = (pts: P3[] | [number, number][], mx = 1) => {
+      c.beginPath();
+      pts.forEach((p, i) => { const x = px((p[0] as number) * mx), y = py(p[p.length - 1] as number); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    };
+    // Radar-absorbent edge treatment: a paler band along every leading and trailing edge.
+    const edge = '#6e7478', seam = 'rgba(32,36,40,0.62)', tape = 'rgba(122,129,133,0.42)';
+    for (const m of [1, -1]) {
+      for (const [s, w] of [[WING, 22], [STAB, 16]] as [SurfaceDef, number][]) {
+        c.strokeStyle = edge; c.lineWidth = w * 2; c.lineJoin = 'miter';
+        c.save(); poly([s.rootLE, s.tipLE, s.tipTE, s.rootTE], m); c.clip();
+        poly([s.rootLE, s.tipLE, s.tipTE, s.rootTE], m); c.closePath(); c.stroke();
+        c.strokeStyle = seam; c.lineWidth = 2; c.restore();
+      }
+      const line = (pts: [number, number][], style = seam, w = 2.2) => { c.strokeStyle = style; c.lineWidth = w; poly(pts, m); c.stroke(); };
+      // Leading-edge flap, flaperon and wing panel joints.
+      line([[1.7, 6.42], [5.3, 9.4]]); line([[1.75, 10.72], [4.2, 10.1], [5.3, 9.86]]); line([[4.2, 10.1], [4.2, 11.0]]); line([[2.95, 7.4], [2.95, 10.4]], tape, 5);
+      line([[1.75, 8.5], [2.4, 9.0], [3.6, 9.0], [5.3, 9.62]], tape, 5); line([[3.7, 8.1], [3.7, 10.2]]);
+      // Fuselage shoulder panels with saw-tooth seams.
+      const saw = (X: number, a: number, b: number, n: number, h: number) => {
+        const pts: [number, number][] = [];
+        for (let i = 0; i <= n; i++) pts.push([a + ((b - a) * i) / n, X + (i % 2 ? h : 0)]);
+        line(pts, tape, 6); line(pts, seam, 1.6);
+      };
+      saw(1.72, 0, 0.66, 4, 0.14); saw(5.75, 0.1, 1.6, 6, 0.2); saw(7.9, 0, 1.65, 6, 0.22); saw(10.3, 0, 1.6, 6, 0.22); saw(12.35, 0, 1.3, 6, 0.18);
+      line([[0.95, 5.9], [0.95, 12.3]], tape, 5); line([[0.45, 8.0], [0.45, 10.3]]); line([[1.45, 6.0], [1.5, 11.5]]);
+      line([[0.28, 1.9], [0.62, 4.6]], seam, 1.6); line([[1.05, 13.1], [3.3, 14.6]], tape, 4);
+      // Formation-light strips.
+      c.fillStyle = 'rgba(164,170,140,0.8)'; c.fillRect(px(m * 1.52) - 5, py(9.3), 10, 58); c.fillRect(px(m * 0.72) - 4, py(3.3), 8, 40);
+      // Low-visibility national star replaced by a plain grey disc: the squadron is fictional.
+      c.strokeStyle = 'rgba(72,78,82,0.9)'; c.lineWidth = 7; c.beginPath(); c.arc(px(m * 3.7), py(9.35), 40, 0, 7); c.stroke();
+      c.fillStyle = 'rgba(72,78,82,0.9)'; c.beginPath(); c.arc(px(m * 3.7), py(9.35), 15, 0, 7); c.fill();
+    }
+    // Refuelling receptacle and dorsal markings.
+    c.strokeStyle = 'rgba(200,205,205,0.75)'; c.lineWidth = 3; c.strokeRect(px(-0.2), py(6.5), px(0.2) - px(-0.2), 78);
+    c.beginPath(); c.moveTo(px(-0.2), py(6.5)); c.lineTo(px(0), py(6.2)); c.lineTo(px(0.2), py(6.5)); c.stroke();
+    // Heat staining ahead of the nozzle.
+    const g = c.createLinearGradient(0, py(12.2), 0, py(13.3)); g.addColorStop(0, 'rgba(40,34,30,0)'); g.addColorStop(1, 'rgba(40,34,30,0.5)');
+    c.fillStyle = g; c.fillRect(px(-0.95), py(12.2), px(0.95) - px(-0.95), py(13.3) - py(12.2));
+  });
+}
+
+function finTexture() {
+  return canvasTexture(256, 256, (c) => {
+    c.fillStyle = '#595f64'; c.fillRect(0, 0, 256, 256); weather(c, 256, 256, 0.5);
+    c.fillStyle = '#6e7478'; c.fillRect(0, 0, 24, 256); c.fillRect(236, 0, 20, 256); c.fillRect(0, 0, 256, 12);
+    c.strokeStyle = 'rgba(42,47,51,0.6)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(180, 20); c.lineTo(180, 230); c.moveTo(24, 150); c.lineTo(180, 150); c.stroke();
+    c.fillStyle = 'rgba(66,72,76,0.95)'; c.font = '700 44px sans-serif'; c.fillText('F35', 60, 120); c.font = '700 24px sans-serif'; c.fillText('501', 78, 190);
+  });
+}
+
+export interface JetModel { root: THREE.Group; setBay(open: number): void; setBurner(v: number, t: number): void; stores: THREE.Group; glow: THREE.Mesh }
+
+export function makeF35(): JetModel {
+  cache ??= build();
+  const { geo, mat } = cache;
+  const root = new THREE.Group();
+  for (const k of ['skin', 'fins', 'glass', 'dark', 'nozzle'] as const) {
+    const m = new THREE.Mesh(geo[k], mat[k]); m.castShadow = true; m.receiveShadow = k !== 'glass'; root.add(m);
+  }
+  const glowMat = new THREE.MeshBasicNodeMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glow = new THREE.Mesh(geo.glow, glowMat); root.add(glow);
+  const doors: { m: THREE.Group; side: number }[] = [];
+  for (const cx of [-0.82, 0.82]) for (const side of [-1, 1]) {
+    const h = new THREE.Group(); h.position.set(cx + side * 0.46, -0.94, 8.1 - CENTRE);
+    const d = new THREE.Mesh(geo.door, mat.door); d.scale.x = -side; h.add(d); h.visible = false; root.add(h); doors.push({ m: h, side });
+  }
+  const stores = new THREE.Group(); root.add(stores);
+  return {
+    root, stores, glow,
+    setBay(open) { for (const d of doors) { d.m.visible = open > 0.02; d.m.rotation.z = d.side * -open * 1.55; } },
+    setBurner(v, t) { const f = 0.92 + 0.08 * Math.sin(t * 90); glowMat.opacity = (0.35 + 0.65 * v) * f; glowMat.color.setRGB(1.2 + v * 3, 0.42 + v * 1.7, 0.14 + v * 1.0); },
+  };
+}
+
+/** Pylon positions for external stores, inner pair first. */
+export const F35_PYLONS: [number, number, number][] = [[-2.45, -0.62, 9.0 - CENTRE], [2.45, -0.62, 9.0 - CENTRE], [-3.6, -0.58, 9.4 - CENTRE], [3.6, -0.58, 9.4 - CENTRE], [-4.65, -0.42, 9.6 - CENTRE], [4.65, -0.42, 9.6 - CENTRE]];
+export const F35_NOZZLE = 14.2 - CENTRE;
+export const F35_TIP: [number, number, number] = [5.3, 0, 10.2 - CENTRE];
