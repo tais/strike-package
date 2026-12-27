@@ -1,7 +1,7 @@
 # Strike Package
 
 A modern take on the loop from *Raptor: Call of the Shadows*: fly, fight, get paid, re-arm. Real jets and weapons, no sci-fi.
-Six jets, three weapon loads each in up to three mixes, pods and engines to fit, five levels, a campaign where you earn your jets and an arcade mode. See [PLAN.md](PLAN.md) for what comes next.
+Six jets, three weapon loads each in up to three mixes, pods and engines to fit, six levels, a campaign where you earn your jets and an arcade mode. See [PLAN.md](PLAN.md) for what comes next.
 
 ## Play it
 
@@ -54,7 +54,8 @@ Switch between Campaign, Single missions and Arcade at the top of the briefing. 
 - Pods, tanks and engines are paid at takeoff. Take one off again and you get all your money back, so you can try anything.
 - What you destroy on the ground stays destroyed. Jets you lose are gone: there are three F-16Vs and two of each other jet.
 - Winning Radar belt means no early warning and half the fighters everywhere else.
-- Winning Bomber intercept gives you one more tanker everywhere else and clears the enemy ships from the way to the depot.
+- Winning Bomber intercept gives you one more tanker everywhere else.
+- Winning Fleet attack clears the enemy ships from the way to the depot. Ships you sink stay sunk, also if you lose.
 - Winning Convoy silences two missile sites at the depot.
 - Winning B-52 escort means no fighters or attack helicopters on the way to the depot.
 - You can go for the depot on day one. It is just much harder.
@@ -73,10 +74,10 @@ All four also work in arcade mode, where the B-52s you escort take less punishme
 
 ## Arcade
 
-The same five levels with far more enemies, three times the weapons and pods of guided rockets, with the laser that steers them. You play for points, so the budget and the campaign stay as they are.
+The same six levels with far more enemies, three times the weapons and pods of guided rockets, with the laser that steers them. You play for points, so the budget and the campaign stay as they are.
 
 - Hold a weapon key and the jet keeps firing, one shot for each new target.
-- It is busy in the air and on the ground: about 50 aircraft and 170 ground targets on Depot raid, 50 and 150 on B-52 escort, 30 and 170 on Radar belt, 100 (half of them drones) and 90 on Bomber intercept, up to 20 and 40 on Convoy.
+- It is busy in the air and on the ground: about 50 aircraft and 170 ground targets on Depot raid, 50 and 150 on B-52 escort, 30 and 170 on Radar belt, 100 (half of them drones) and 90 on Bomber intercept, up to 20 and 40 on Convoy, and a ring of patrol boats and corvettes around the ships on Fleet attack.
 - Kills within four seconds of each other form a chain, and a chain multiplies your score, up to eight times.
 - The best score for each level is kept in the browser.
 
@@ -86,7 +87,8 @@ The same five levels with far more enemies, three times the weapons and pods of 
 - **Bomber intercept:** dusk over open sea. Seven raids head for your carrier group, from quick Su-34s to Tu-22s, Tu-95s, a swarm of 24 Shahed drones and a Tu-160 with its own Su-35s, and each bomber launches a missile when its countdown ends. The last ten seconds count down in big numbers at the top. A launched missile can still be shot down. The fleet survives three hits, and every four drones that get through count as one.
 - **B-52 escort:** early morning. Four B-52s fly to an enemy airfield, and Su-35s slip in behind them to use their guns. Shoot them off, and race ahead to take out the missile sites on the way. Before the airfield they close up into two pairs, one behind the other. If at least two bombers make it, they carpet bomb it while you watch.
 - **Depot raid:** cross the coast and the hills and destroy two missile shelters. The route bends over the map on the way.
-- **Convoy:** five friendly vehicles are stuck in a desert valley. The route flies a figure of eight over them while tanks, gun trucks and helicopters close in, in five waves. You win if any vehicle is left, and every one saved pays extra.
+- **Fleet attack:** morning on the northern sea, against a carrier, a battlecruiser, two destroyers and a missile submarine. It goes in three stages: around the outside for the destroyers, closer in for the cruiser and the submarine, and then straight over the carrier. You go around again until every ship of a stage has sunk. They fire missiles straight up out of the deck, flak and gatling guns, and fighters take off from the carrier until you wreck its deck. The cruiser and the submarine launch at your own fleet when the countdown ends: shoot those missiles down, because the fleet survives three hits.
+- **Convoy:** five friendly vehicles are stuck in a desert valley. The route flies a wide figure of eight over them while tanks, gun trucks and helicopters close in ahead of you, in five waves, and fighters and attack helicopters wait for you in the bends. You win if any vehicle is left, and every one saved pays extra.
 
 The route turns by itself. You move left and right of it, and up and down.
 
@@ -94,10 +96,11 @@ The route turns by itself. You move left and right of it, and up and down.
 
 - **Jets:** the F-35A hides, the F-16V hunts radars, the F-15EX carries the most missiles, the F/A-18E does a bit of everything, the F-14D reaches furthest with its Phoenix missiles and sweeps its wings back when it speeds up, the A-10C takes hits and has the biggest gun. Every jet has a beast mode.
 - **Carrier:** the F/A-18E and F-14D start Depot raid from the catapult and end Bomber intercept with a landing. The jet comes down by itself: you only steer it through the gates. Off the path, the screen says what is wrong and which key to press, for example TOO HIGH and the down key. The third wire pays the most, and missing the ship costs nothing.
-- **Loads:** pick a size, then what it is mostly for: aircraft, the ground, or both. If a mix has too few bombs to destroy the target, you get more of them.
+- **Loads:** pick a size, then what it is mostly for: aircraft, the ground, or both. If a mix has too few bombs to destroy the target, you get more of them. Only on Bomber intercept can you fly without any.
 - **Weapons:** one key hits aircraft, one hits the ground. The jet picks the target and the right weapon, and saves the big bombs for the shelters. Want another target? H switches to the next one.
 - **Stealth:** the red rings on the display show where each radar can see you right now. Weapons under the wings and open bay doors make them grow, and hills block them. Fighters don't know where you are until a radar finds you. Kills made unseen in a stealthy jet pay extra.
 - **Warning beeps:** slow beeps mean a radar is searching for you, quicker ones that it has you locked, and very fast ones that a missile is on its way. When they turn into one constant tone, the missile is about to hit: turn hard and drop flares.
+- **Launches:** long-range missiles and the ones from ships are thrown straight up, tip over and only then light their engine. That second is your warning.
 - **Missiles:** a steady turn doesn't help. When TURN flashes, throw the stick hard left or right and the missile overshoots. Another key drops flares and chaff together. Except in the A-10, full throttle outruns heat seekers fired from behind.
 - **Height:** low hides you behind terrain but puts you in range of guns. High is out of reach of guns and gives bombs more range.
 - **Night:** guns and shoulder-launched missiles have to spot you by eye, so in the dark they notice you later, unless your afterburner is lit.
@@ -106,9 +109,9 @@ The route turns by itself. You move left and right of it, and up and down.
 - **Targeting camera:** the F-35A, and any jet with a targeting pod, shows an infrared picture of the target until the weapon hits.
 - **Bombers:** a Su-34 or Tu-22M3 falls to one AIM-120, a Tu-95 needs two and a Tu-160 four. The Tu-22M3 and Tu-95 have a gun in the tail that covers a cone right behind them. The Su-34 jams your radar, so locking takes longer, and may turn on you after its launch. All of them drop flares and chaff now and then, which can cost you a missile.
 - **Fighters:** a Su-35 flying straight at you fires a short burst from its cannon. Don't stay in front of it.
-- **Voices:** the jet warns you ("Missile, missile"), once for each attack, the controller calls out what matters. They use the voices built into your computer, and the game picks the best one it finds. On a Mac you can download far better ones for free: look for the system voice in the Accessibility settings, and get an English voice marked Premium or Enhanced, such as Ava, Zoe or Evan. Restart the browser afterwards.
+- **Voices:** the jet warns you ("Missile incoming!"), once for each attack and at most every half minute, and the controller calls out what matters. There is a pause between calls that only urgent ones break, so the beeps come first. They use the voices built into your computer, and the game picks the best one it finds. On a Mac you can download far better ones for free: look for the system voice in the Accessibility settings, and get an English voice marked Premium or Enhanced, such as Ava, Zoe or Evan. Restart the browser afterwards.
 - **Engine damage:** with two engines, one starts to smoke below 75% hull. Below 50% it quits and the jet is slower, and below 25% the other one smokes too. A single engine keeps running, but smokes more and more and sputters below 25%. A tanker gets a dead engine going again. Enemy aircraft smoke in the same way.
-- **Restocking:** fly into a tanker drone (blue) and you instantly get back weapons, cannon rounds, flares and fuel. It also fixes the engine, radar and controls and restores half the hull. Lighter loads meet more of them. On Bomber intercept one also comes to you when your missiles are gone and your shells are half spent.
+- **Restocking:** fly into a tanker drone (blue) and you instantly get back weapons, cannon rounds, flares and fuel. It also fixes the engine, radar and controls and restores half the hull. Lighter loads meet more of them. On Bomber intercept one also comes to you when your missiles are gone and your shells are half spent, and on Fleet attack when you are out of bombs.
 - **Extras:** pods, tanks and engines. In the campaign, targeting and jamming pods can be shared between jets; the rest is per jet. Anything hung outside costs some stealth and turning.
 - **Beast mode:** every station full. It is never locked behind money.
 
@@ -138,6 +141,7 @@ The route turns by itself. You move left and right of it, and up and down.
 - Uprated A-10 engines and the Tamur valley are made up. The other extras are real, but some are not in service yet on that jet, such as the F-35's new engine core.
 - Vehicles drive faster than real ones, to match the compressed distances.
 - Aircraft are drawn larger than life next to the landscape.
+- The enemy ships on Fleet attack sail far too close together, and a real submarine would dive.
 - Arcade loads are three times what the jets can really carry, and the F-14D never carried guided rockets.
 - The F-14D left service in 2006, and its Phoenix missile in 2004. They are here because it's an F-14.
 - A real Tu-160 would launch from far outside the range of any fighter. Here it comes close enough to stop.

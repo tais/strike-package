@@ -1,0 +1,65 @@
+{
+  "id": "fleet-attack",
+  "name": "Fleet attack",
+  "kind": "ships",
+  "look": "north",
+  "setting": "Morning, northern sea",
+  "placed": "map",
+  "goal": {"hud": "SHIPS", "one": "Ship sunk.", "all": "All of them are going down. Great work.", "missed": "Their fleet got its missiles away", "won": "Their fleet is at the bottom", "tip": "You only move in once the ships on the outside have sunk. Shoot down the missiles they launch, or the time runs out."},
+  "suits": "Made for the F/A-18E. Bring weapons for the ground; every bomb counts here.",
+  "mix": "ground",
+  "length": 23902,
+  "seed": 71,
+  "bonusK": 3000,
+  "pay": 0.5,
+  "fleet": 4,
+  "tough": 0.85,
+  "briefing": "Their whole northern fleet is at sea: a carrier, a battlecruiser, two destroyers and a missile submarine that can't dive. Work from the outside in: first the destroyers, then the cruiser and the submarine, then the carrier. You go around again until each group has sunk. The cruiser and the submarine launch at our own fleet, which survives three hits, not four.",
+  "route": {
+    "turns": [],
+    "start": 1700,
+    "laps": [
+      {"c": 700, "a": 480, "r": 700},
+      {"c": 480, "a": 350, "r": 560, "text": "Destroyers down. Moving in on the cruiser and the submarine."},
+      {"cross": 40, "r": 600, "text": "Now for the carrier: straight over the middle."}
+    ]
+  },
+  "terrain": {"kind": "sea", "map": true, "islands": []},
+  "center": {"x": -700, "s": 1700},
+  "labels": [
+    {"text": "Carrier", "x": -700, "s": 1700, "target": true},
+    {"text": "Battlecruiser", "x": -1030, "s": 2000},
+    {"text": "Submarine", "x": -370, "s": 2000}
+  ],
+  "spawns": [
+    {"kind": "udaloy", "x": -200, "s": 1530, "primary": true, "stage": 0},
+    {"kind": "udaloy", "x": -1200, "s": 1530, "primary": true, "stage": 0},
+    {"kind": "kirov", "x": -1030, "s": 2000, "primary": true, "stage": 1},
+    {"kind": "oscar", "x": -370, "s": 2000, "primary": true, "stage": 1},
+    {"kind": "kuznetsov", "x": -700, "s": 1700, "primary": true, "stage": 2}
+  ],
+  "launches": {"first": 215, "every": 95},
+  "flights": {"every": 34, "most": 2},
+  "hunters": [
+    {"hind": 2, "flanker": 0, "text": "Helicopters ahead, coming for you"},
+    {"hind": 1, "flanker": 1, "text": "Su-35 and a helicopter, coming for you"}
+  ],
+  "onCall": {"shells": 0, "rest": 22},
+  "scramble": [],
+  "interceptors": [
+    {"kind": "flanker", "x": 60, "s": 0, "alt": 95},
+    {"kind": "flanker", "x": -70, "s": 0, "alt": 100}
+  ],
+  "tankers": [
+    {"x": 30, "s": 4029, "y": 120},
+    {"x": 30, "s": 6843, "y": 120},
+    {"x": 30, "s": 10038, "y": 120},
+    {"x": 30, "s": 14345, "y": 120},
+    {"x": 30, "s": 18685, "y": 120},
+    {"x": 30, "s": 22837, "y": 120},
+    {"x": 30, "s": 26990, "y": 120},
+    {"x": 30, "s": 31143, "y": 120}
+  ],
+  "roads": [],
+  "towns": []
+}

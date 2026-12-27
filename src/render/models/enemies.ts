@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { bend, both, box, canvasTexture, cyl, foil, framed, glows, loft, merge, numbers, outward, painted, rod, slab, surface, tube, weather, type Section, type SurfaceDef, type UvFrame } from './kit.ts';
+import { bend, both, box, canvasTexture, coarse, cyl, foil, framed, glows, loft, merge, numbers, outward, painted, rod, slab, surface, tube, weather, type Section, type SurfaceDef, type UvFrame } from './kit.ts';
 
 type Mats = Record<string, THREE.Material>;
 const cache = new Map<string, any>();
@@ -52,8 +52,8 @@ function assemble(parts: [THREE.BufferGeometry, THREE.Material, boolean?][]): TH
 // ------------------------------------------------------------------ Su-35: 21.9 m long, 14.7 m span
 
 const SF: UvFrame = { length: 21.9, halfWidth: 7.8 }, SC = 12.6;
-function flankerParts() {
-  return once('flanker', () => {
+function flankerParts(key = 'flanker') {
+  return once(key, () => {
     // Measured from a three-view drawing: a drooping nose, a hood that widens into the wings, and wings that sweep back on both edges.
     const body = loft([
       { X: 0, w: 0.02, y: -0.55, top: 0.02, bot: 0.02 }, { X: 0.4, w: 0.2, y: -0.52, top: 0.2, bot: 0.17 }, { X: 1.3, w: 0.44, y: -0.38, top: 0.46, bot: 0.41 }, { X: 2.7, w: 0.65, y: -0.16, top: 0.68, bot: 0.64 }, { X: 4.2, w: 0.78, y: 0, top: 0.76, bot: 0.7 },
@@ -108,6 +108,13 @@ export const FLANKER_NOZZLES: [number, number, number][] = [[-1.2, -0.08, 19.9 -
 /** Where the exhaust of the Mi-24 comes out, on both sides under the rotor. */
 export const HIND_EXHAUSTS: [number, number, number][] = [[-0.62, 1.24, 1.3], [0.62, 1.24, 1.3]];
 export const FLANKER_TIP: [number, number, number] = [7.3, 0.05, 16.9 - SC];
+
+/** The same jet in half the detail and standing on its wheels, for the deck of the carrier. */
+export function makeParkedFlanker(): THREE.Group {
+  const p = coarse(() => flankerParts('flanker-deck')), m = mats(), root = assemble([[p.skin, p.mat], [p.fins, p.finMat], [p.canopy, m.glass], [p.noz, m.nozzle]]);
+  root.children.forEach((c) => c.position.set(0, 1.9, 0)); const legs = assemble([[once('flanker-legs', () => merge([rod([0, 1.4, -6.6], [0, 0.3, -6.6], 0.2), ...[-1.9, 1.9].map((x) => rod([x, 1.6, 0.6], [x, 0.4, 0.6], 0.24)), ...[[0, -6.6, 0.34], [-1.9, 0.6, 0.5], [1.9, 0.6, 0.5]].map(([x, z, r]) => cyl(r, r, 0.3, 12).rotateZ(Math.PI / 2).translate(x, r, z))])), m.dark]]);
+  root.add(...legs.children); return root;
+}
 
 export function makeFlanker(parked = false): UnitModel {
   const p = flankerParts(), m = mats();
@@ -421,7 +428,32 @@ export function makeCorvette(): UnitModel {
 
 // ------------------------------------------------------------------ munitions
 
+/**
+ * What the enemy fires, each at its own shape with the nose toward -z: the light body, the dark parts, and how much larger than life it is drawn.
+ * S-300 (48N6, 7.5 m): a plain tube with four small fins at the very back. Tor and its naval twin (9M330, 2.9 m): canards ahead, folding fins behind.
+ * R-77 (3.6 m): long low wings and lattice fins. R-73 (2.9 m): two sets of small fins in the nose. Igla (1.6 m): a thin stick with a needle.
+ */
+const FOES: Record<string, { size: number; tone: number; make(): [THREE.BufferGeometry[], THREE.BufferGeometry[]] }> = {
+  s300: { size: 1.7, tone: 0xc9ccc4, make: () => [[tube(0.26, 0.26, 5.9, 0, 0, 0.75, 20), tube(0.13, 0.26, 1.1, 0, 0, -2.75, 20), ...cross(0.42, 0.62, 3.3, 0.24, 0.05)], [tube(0.012, 0.13, 0.45, 0, 0, -3.52, 16), tube(0.266, 0.266, 0.16, 0, 0, -1.9, 20), tube(0.266, 0.266, 0.1, 0, 0, 1.2, 20), tube(0.2, 0.25, 0.2, 0, 0, 3.78, 18)]] },
+  tor: { size: 2.9, tone: 0xb9beb6, make: () => [[tube(0.118, 0.118, 2.2, 0, 0, 0.3, 16), tube(0.05, 0.118, 0.45, 0, 0, -1.02, 16), ...cross(0.17, 0.2, -0.78, 0.1, 0.02), ...cross(0.27, 0.42, 1.1, 0.1, 0.025)], [tube(0.008, 0.05, 0.2, 0, 0, -1.35, 12), tube(0.122, 0.122, 0.07, 0, 0, -0.45, 16), tube(0.09, 0.112, 0.08, 0, 0, 1.43, 14)]] },
+  r77: { size: 2.3, tone: 0xd3d6d2, make: () => [[tube(0.1, 0.1, 3.0, 0, 0, 0.3, 16), tube(0.055, 0.1, 0.34, 0, 0, -1.37, 16), ...cross(0.12, 1.15, 0.1, 0.09, 0.02)], [tube(0.008, 0.055, 0.3, 0, 0, -1.68, 12), ...[0, 1, 2, 3].flatMap((i) => [0.1, 0.26, 0.42].map((r) => turned(box(0.22, 0.03, 0.09, 0, r, 1.55), i)).concat([-0.1, 0, 0.1].map((x) => turned(box(0.022, 0.34, 0.09, x, 0.26, 1.55), i)))), tube(0.08, 0.095, 0.1, 0, 0, 1.83, 14)]] },
+  r73: { size: 2.5, tone: 0xcfd2cd, make: () => [[tube(0.085, 0.085, 2.3, 0, 0, 0.25, 16), tube(0.06, 0.085, 0.3, 0, 0, -1.05, 16), ...cross(0.12, 0.14, -0.93, 0.07, 0.016), ...cross(0.17, 0.22, -0.6, 0.075, 0.016), ...cross(0.2, 0.5, 1.12, 0.075, 0.02)], [new THREE.SphereGeometry(0.062, 14, 10).translate(0, 0, -1.2), tube(0.088, 0.088, 0.06, 0, 0, -0.35, 16), tube(0.06, 0.08, 0.08, 0, 0, 1.43, 12)]] },
+  igla: { size: 3.6, tone: 0x7c8268, make: () => [[tube(0.036, 0.036, 1.3, 0, 0, 0.1, 12), ...cross(0.09, 0.08, 0.72, 0.03, 0.01), ...cross(0.06, 0.06, -0.42, 0.03, 0.01)], [tube(0.022, 0.034, 0.12, 0, 0, -0.61, 12), rod([0, 0, -0.6], [0, 0, -0.82], 0.012), tube(0.025, 0.034, 0.05, 0, 0, 0.77, 10)]] },
+};
+const turned = (g: THREE.BufferGeometry, i: number) => g.rotateZ((i / 4) * Math.PI * 2 + Math.PI / 4);
+/** Four swept fins: how far they stand out, their length, where they sit, the body under them and their thickness. */
+const cross = (out: number, l: number, z: number, r: number, t: number) => [0, 1, 2, 3].map((i) => { const g = box(t, out, l, 0, r + out / 2, z), p = g.getAttribute('position'); for (let k = 0; k < p.count; k++) if (p.getY(k) > r + out / 2) { const q = p.getZ(k); p.setZ(k, q < z ? q + Math.min(l * 0.55, out * 0.8) : q); } g.computeVertexNormals(); return turned(g, i); });
+/** Every kind of missile the other side fires. */
+export const FOE_MISSILES = Object.keys(FOES);
+export const missileSize = (kind: string) => FOES[kind]?.size ?? 2.3;
+
+/** A missile or bomb. The enemy's come in two colours. */
 export function makeMunition(kind: string): THREE.Mesh {
+  const F = FOES[kind];
+  if (F) {
+    const g = once('foe-' + kind, () => { const [a, d] = F.make(); return { a: merge(a), d: merge(d), m: new THREE.MeshStandardNodeMaterial({ color: F.tone, roughness: 0.5, metalness: 0.15 }) }; });
+    const m = new THREE.Mesh(g.a, g.m), d = new THREE.Mesh(g.d, mats().dark); m.castShadow = true; m.add(d); return m;
+  }
   const g = once('mun-' + kind, () => {
     const fins = (r: number, z: number, l: number, n = 4) => Array.from({ length: n }, (_, i) => { const b = box(0.02, r, l, 0, r / 2 + 0.05, z); b.rotateZ((i / n) * Math.PI * 2 + Math.PI / 4); return b; });
     const dart = (len: number, r: number, mid: number, tail: number) => [tube(r, r, len * 0.86, 0, 0, len * 0.07, 12), tube(0.01, r, len * 0.14, 0, 0, -len * 0.43, 12), ...fins(mid, 0, len * 0.09), ...fins(tail, len * 0.42, len * 0.08)];
@@ -441,7 +473,7 @@ export function makeMunition(kind: string): THREE.Mesh {
       case 'gbu31': return merge([tube(0.18, 0.23, 0.8, 0, 0, -1.2, 14), tube(0.23, 0.23, 1.4, 0, 0, -0.1, 14), tube(0.23, 0.14, 1.1, 0, 0, 1.15, 14), tube(0.02, 0.18, 0.35, 0, 0, -1.75, 14), ...fins(0.34, 1.5, 0.45), box(0.75, 0.03, 1.3, 0, 0, 0)]);
       case 'mk82': return merge([tube(0.13, 0.14, 0.9, 0, 0, -0.1, 12), tube(0.01, 0.13, 0.5, 0, 0, -0.8, 12), tube(0.14, 0.05, 0.6, 0, 0, 0.65, 12), ...fins(0.22, 0.85, 0.3)]);
       case 'decoy': return merge([tube(0.02, 0.08, 0.3, 0, 0, -0.5, 10), tube(0.08, 0.08, 0.7, 0, 0, 0, 10), ...fins(0.2, 0.3, 0.22)]);
-      default: return merge(dart(kind === 'command' ? 6 : 3.4, kind === 'command' ? 0.24 : 0.09, 0.25, 0.4));
+      default: return merge(dart(3.4, 0.09, 0.25, 0.4));
     }
   });
   const tone = ({ gbu31: 0x565c4c, agm65: 0x6d7156, gbu39: 0x8f979a, gbu53: 0x9aa2a4 } as Record<string, number>)[kind] ?? 0xc4c8c8;

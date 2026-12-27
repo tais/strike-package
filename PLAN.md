@@ -30,6 +30,10 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 - Money only counts in the campaign. It starts with a basic jet, the F-16V, and the rest is unlocked by flying. Won missions can be flown again, and a harder level pays more. Pods, tanks and engines are paid at takeoff and handed back for the full price, so trying things out is free. What weapons and repairs cost is shown, never charged: paying for them made good flying a loss.
 - Everywhere else every jet and extra is free. Beast mode is never locked behind money.
 - The route can bend and loop. The simulation keeps thinking in "ahead" and "to the side", and turns those axes over the map.
+- Fleet attack goes in stages. The route stays around the outer ships until they are gone and only then moves in.
+- The ships' gatling guns spray: plenty of tracer, few hits.
+- The warning beeps come before the voices. Calls have a pause between them.
+- A load without anything for the ground is only offered where there is nothing on the ground to hit.
 - Tanker drones restock and repair the jet in flight, more often for lighter loads. This is a deliberate exception to realism. On Bomber intercept one also comes when you run low, because two missiles don't stop a whole raid.
 - Jets, weapons, enemies and missions live in `data/` as JSON, so they can be reused in Godot. The code itself would need rewriting.
 
@@ -52,6 +56,7 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 | Convoy | Hold off five waves of armour in a desert valley | A-10C | Playable, needs playtesting |
 | Radar belt | Night in the mountains, past or through a belt of radars and missile sites | F-35A, F-16V | Playable, needs playtesting |
 | Bomber intercept | Stop six raids of bombers and a swarm of drones before they reach the fleet | F-15EX, F-14D | Playable, needs playtesting |
+| Fleet attack | Sink a carrier group in three stages, from the outside in | F/A-18E | Playable, needs playtesting |
 | B-52 escort | Keep four B-52s alive on the way to an enemy airfield | F-15EX, F/A-18E | Playable, needs playtesting |
 
 ## Build order
@@ -71,7 +76,8 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 13. **Second graphics pass (done):** a sea with real waves, whitecaps and breakers, torn clouds, ship wakes, water columns, more detail in grass, rock and desert, and airfields with taxiways, parked jets on concrete, hangars and a tower. It costs nothing measurable: 7 to 8 ms a frame before and after in Firefox. The freeze right after takeoff is gone too.
 14. **Better models (done):** all jets, enemy aircraft, bombers, vehicles and warships rebuilt, the aircraft from measured drawings. The jet you fly has the most detail, and its weapons hang on real pylons. It costs at most about 0.2 ms a frame.
 15. **Damage you can see, tougher levels (done, needs playtesting):** engines that smoke and quit, new explosion sounds, Veteran and a harder Ace that also work in arcade mode, the camera a tenth further out, no more sound when a weapon locks, and radar warnings that beep like in a real jet. Heavy smoke from eight aircraft at once costs about 0.4 ms a frame.
-16. **Next, in no fixed order:** a wingman you can send at a target, and weather.
+16. **Fleet attack, a wider Convoy and real missile launches (done, needs playtesting):** a sixth level with five ships that take several passes, a Convoy that crosses the attackers head-on with fighters and helicopters in the bends, Russian missiles in their own shapes that leave the launcher straight up, less shell fire in arcade mode, and calmer radio.
+17. **Next, in no fixed order:** a wingman you can send at a target, and weather.
 
 ## Still to settle
 

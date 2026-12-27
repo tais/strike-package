@@ -16,6 +16,7 @@ export function harder(m: MissionDef, level: Level, war = false): MissionDef {
     ...m, variant: level, quick: H.quick, moreFighters: H.fighters,
     // At the end of the list, so the numbers the campaign remembers stay the same.
     spawns: war ? m.spawns : [...m.spawns, ...(m.guard ?? []).filter((s) => H.guard(s.until)).map(({ until: _, ...s }): Spawn => s)],
+    launches: m.launches && { first: m.launches.first * H.sooner, every: m.launches.every * H.sooner }, flights: m.flights && { every: m.flights.every * H.quick, most: m.flights.most + (H.every === 1 ? 1 : 0) },
     waves: m.waves?.map((w) => ({ ...w, at: Math.round(w.at * H.sooner), units: w.units.map((u) => (H.tanks.includes(u.kind) ? { ...u, n: u.n + 1, more: 1 } : u)) })),
     attacks: m.attacks?.map((a, i) => (i % H.every ? a : { ...a, fighters: [...a.fighters, { x: i % 4 < 2 ? 1 : -1, alt: 116 }] })),
     raids: m.raids?.map((r, i) => ({ ...r, launch: r.launch * H.sooner, swarm: r.swarm && r.swarm + H.swarm, fighters: i && !(i % H.every) ? [...r.fighters, { x: i % 4 < 2 ? 140 : -140, alt: 114 }] : r.fighters })),

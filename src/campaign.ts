@@ -1,9 +1,10 @@
 import { JETS, MISSIONS, type JetId, type Level, type MissionDef, type Spawn } from './sim/data.ts';
 import { harder } from './sim/ace.ts';
+import { HULLS } from './sim/fleet.ts';
 import type { World } from './sim/world.ts';
 
 /**
- * The campaign: five missions on one map, seven days. Every flight takes a day.
+ * The campaign: six missions on one map, seven days. Every flight takes a day.
  * What you destroy stays destroyed, jets you lose are gone, and each mission you
  * win makes the others easier. Destroying the depot ends the war.
  * A mission you have won can be flown again for money. That takes no day and changes nothing in the war.
@@ -31,7 +32,8 @@ export const rate = (war: War, id: string, level: Level) => LEVELS[level].pay * 
 /** What a mission does for the rest of the war. */
 export const GAIN: Record<string, { before: string; after: string }> = {
   'radar-belt': { before: 'Blinds them: no early warning and half the fighters on every other mission.', after: 'Their radars are down: no early warning, half the fighters.' },
-  'bomber-intercept': { before: 'Keeps the carrier close: one more tanker on every other mission, and no enemy ships on the way to the depot.', after: 'The carrier is safe: one more tanker for you, and a clear sea on the way to the depot.' },
+  'bomber-intercept': { before: 'Keeps the carrier close: one more tanker on every other mission.', after: 'The carrier is safe: one more tanker for you.' },
+  'fleet-attack': { before: 'Clears the sea: no enemy ships on the way to the depot.', after: 'Their fleet is gone: a clear sea on the way to the depot.' },
   'convoy': { before: 'Gets our artillery within reach of the depot: it takes out two missile sites there.', after: 'Our artillery has silenced two missile sites at the depot.' },
   'b52-escort': { before: 'Flattens their airfield: no fighters and no attack helicopters on the way to the depot.', after: 'Their airfield is gone: no fighters or helicopters on the way to the depot.' },
   'depot-raid': { before: 'Ends the war. Every other mission you win first strips away part of its defences.', after: 'The missiles are gone.' },
@@ -52,11 +54,12 @@ export function orders(m: MissionDef, war: War): MissionDef {
   let odd = 0;
   if (blind) spawns = spawns.filter((s) => !(s.kind === 'flanker' && odd++ % 2 === 0)).map((s) => (s.kind === 'ewr' ? { ...s, wreck: true } : s));
   // A ship that went down is simply not there any more.
-  spawns = spawns.filter((s) => !(s.wreck && (s.kind === 'boat' || s.kind === 'corvette'))).sort((a, b) => a.s - b.s);
+  spawns = spawns.filter((s) => !(s.wreck && (s.kind === 'boat' || s.kind === 'corvette' || HULLS[s.kind]))).sort((a, b) => a.s - b.s);
   return {
     ...m, spawns, variant: `${m.variant ?? ''}${war.day}:${war.done.length}:${dead.size}`,
     scramble: blind || empty ? [] : m.scramble, moreFighters: empty ? 0 : m.moreFighters, interceptors: empty ? [] : blind ? m.interceptors.filter((_, i) => i % 2) : m.interceptors,
     raids: blind ? m.raids?.map((r) => ({ ...r, fighters: r.fighters.slice(1) })) : m.raids,
+    flights: blind && m.flights ? { ...m.flights, most: Math.ceil(m.flights.most / 2) } : m.flights,
     attacks: blind ? m.attacks?.map((a) => ({ ...a, fighters: a.fighters.slice(0, Math.ceil(a.fighters.length / 2)) })) : m.attacks,
     moreTankers: (m.moreTankers ?? 0) + (has(war, 'bomber-intercept') && m.id !== 'bomber-intercept' ? 1 : 0),
   };
@@ -81,5 +84,5 @@ export function endDay(war: War, w: World, level: Level, ready: (id: JetId) => b
   return { lines, over: war.over, prizeK: war.over === 'won' ? PRIZE_K : 0 };
 }
 export const flyable = (war: War | null, id: JetId) => !war || war.jets[id] > 0;
-export const campaignMissions = () => ['radar-belt', 'bomber-intercept', 'convoy', 'b52-escort', 'depot-raid'].map((id) => MISSIONS[id]);
+export const campaignMissions = () => ['radar-belt', 'bomber-intercept', 'convoy', 'fleet-attack', 'b52-escort', 'depot-raid'].map((id) => MISSIONS[id]);
 export const firstJet = (war: War, mine: JetId[]) => mine.find((j) => war.jets[j] > 0) ?? (Object.keys(JETS) as JetId[]).find((j) => war.jets[j] > 0) ?? BASIC;

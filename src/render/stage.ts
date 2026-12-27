@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
+import { HULLS, SINKING, aboard } from '../sim/fleet.ts';
 import * as TSLns from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { EnemyKind } from '../sim/data.ts';
 import { WEAPONS } from '../sim/data.ts';
 import type { Bomb, Entity, Missile, SimEvent, World } from '../sim/world.ts';
-import { clamp, damp } from '../sim/math.ts';
+import { clamp, damp, smooth } from '../sim/math.ts';
 import { CAT, DECK_Y, landing, onShip } from '../sim/deck.ts';
 import { wear } from '../sim/engines.ts';
 import { makeSky } from './env.ts';
@@ -14,7 +15,7 @@ import { LOOKS, type Look } from './looks.ts';
 import { Particles, type P } from './particles.ts';
 import { canvasTexture, release } from './models/kit.ts';
 import { makePlayerJet, type PlayerJet } from './models/jets.ts';
-import { makeMunition, type UnitModel } from './models/enemies.ts';
+import { FOE_MISSILES, makeMunition, missileSize, type UnitModel } from './models/enemies.ts';
 import { ENGINES, JET_SCALE, makeUnit } from './models/index.ts';
 import { makeTanker } from './models/tanker.ts';
 import { HOT, Pod } from './pod.ts';
@@ -173,10 +174,10 @@ export class Stage {
     const m = w.mission, kinds = new Set<EnemyKind>(['flanker']), box = new THREE.Group(), add = (o: THREE.Object3D, hot = true) => { o.traverse((q) => { if (hot) q.layers.enable(HOT); q.frustumCulled = false; }); box.add(o); };
     for (const s of m.spawns) kinds.add(s.kind); for (const s of m.scramble) kinds.add(s.kind); for (const s of m.interceptors) kinds.add(s.kind);
     for (const v of m.waves ?? []) for (const u of v.units) kinds.add(u.kind); for (const r of m.raids ?? []) { for (const b of r.bombers) kinds.add(b.kind); kinds.add('asm'); if (r.swarm) kinds.add('shahed'); }
-    if (m.bombers) kinds.add('b52');
+    if (m.bombers) kinds.add('b52'); if (m.hunters) kinds.add(m.kind === 'ships' ? 'helix' : 'hind'); if (m.launches) kinds.add('asm');
     if (w.deck) { kinds.add('carrier'); kinds.add('destroyer'); }
     for (const k of kinds) if (!this.warmed.has(k)) { this.warmed.add(k); add(makeUnit(k).root); }
-    if (!this.warmed.has('rest')) { this.warmed.add('rest'); for (const k of ['aim120', 'agm65', 'agr20', 'gbu31', 'gbu39', 'gbu53', 'agm88', 'aim54', 'aim7', 'gbu12', 'gbu24', 'mk82', 'sam', 'decoy']) add(makeMunition(k)); add(makeTanker(JET_SCALE)); add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), wreckMaterial())); }
+    if (!this.warmed.has('rest')) { this.warmed.add('rest'); for (const k of ['aim120', 'agm65', 'agr20', 'gbu31', 'gbu39', 'gbu53', 'agm88', 'aim54', 'aim7', 'gbu12', 'gbu24', 'mk82', 'decoy', ...FOE_MISSILES]) add(makeMunition(k)); add(makeTanker(JET_SCALE)); add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), wreckMaterial())); }
     const scraps = `${m.look} ground`; if (!this.warmed.has(scraps)) { this.warmed.add(scraps); for (const o of this.land!.samples()) add(o, false); }
     const p = w.player; this.update(0.0001, true); const look = V.set(this.camX, 0, -(w.anchor + 42)); box.position.set(look.x, w.terrain.surface(look.x, -look.z) - 190, look.z); this.rig.add(box);
     const shown: THREE.Object3D[] = [], parts: THREE.Object3D[] = []; this.jet!.root.traverse((o) => parts.push(o)); for (const o of [...this.decals.slice(0, 1), ...parts, ...this.debris.idle()]) if (!o.visible) { o.visible = true; shown.push(o); }
@@ -357,6 +358,7 @@ export class Stage {
       const r = v.u.root;
       r.position.set(e.x, e.y, e.z);
       if (e.air) r.rotation.set(e.pitch, -e.heading, -e.roll, 'YXZ');
+      else if (e.ship) this.drawShip(e, v, t, dt);
       else if (e.kind === 'carrier' || e.kind === 'destroyer') r.rotation.set(Math.sin(t * 0.5 + e.seed) * 0.006, -e.heading, Math.sin(t * 0.4 + e.seed) * 0.01, 'YXZ');
       else if (e.kind === 'boat' || e.kind === 'corvette') r.rotation.set(Math.sin(t * 1.1 + e.seed) * 0.025, -e.heading, Math.sin(t * 0.8 + e.seed) * 0.04, 'YXZ');
       else if (e.raider || e.friend) {
@@ -377,7 +379,7 @@ export class Stage {
       } else r.rotation.y = -e.heading;
       if (!e.dead) v.u.update?.(t + e.seed, v.aim);
       const P = this.particles, dark = this.look.dark; if (dark && !e.dead) this.lamps(e, t);
-      if (e.dead) {
+      if (e.dead && !e.ship) {
         if (!v.wrecked) { v.wrecked = true; if (e.deadFor < 1e5) this.shatter(e, v.u); else { const g = w.frame; if (v.u.top) v.u.top.visible = false; this.debris.crater(g.mapX(e.x + 3, e.z), g.mapZ(e.x + 3, e.z), 9 + e.def.radius * 0.5); } if (!e.air) { r.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = wreckMaterial(); }); r.scale.y = e.kind === 'shelter' || e.kind === 'bunker' ? 0.42 : e.kind === 'fuel' ? 0.35 : 0.66; } }
         const falling = e.air && e.y > w.terrain.surface(e.x, -e.z) + 2; if (e.slot && falling && Math.random() < dt * 5) P.add({ x: e.x + rnd(-8, 8), y: e.y + rnd(-3, 5), z: e.z + rnd(-14, 14), vx: e.vx * 0.8, vy: e.vy, vz: e.vz * 0.8, life: 0.4, size: 9, r: 3.6, g: 1.7, b: 0.6, a: 0.9, add: true, tile: 2 });
         if (e.air && !falling) r.visible = false;
@@ -397,14 +399,19 @@ export class Stage {
           P.lamp(e.x, e.y + 7, e.z, 42 * Math.sqrt(big), 1.5 * q, 0.66 * q, 0.22 * q);
         }
       } else if (e.kind === 'flanker') {
-        this.engines(v, e.state === 'extend' || e.state === 'ingress' ? 1 : 0.35, t, dt);
+        this.engines(v, e.state === 'extend' || e.state === 'ingress' || e.hop ? 1 : 0.35, t, dt);
       } else if (e.kind === 'shahed') {
         // A thin trail of two-stroke smoke.
         if (Math.random() < dt * 9) P.add({ x: e.x, y: e.y, z: e.z + 5, life: 1.1, size: 0.7, grow: 2.2, r: 0.62, g: 0.64, b: 0.68, a: 0.2 });
       } else if (e.slot) {
         this.engines(v, 1, t, dt);
-      } else if (e.kind === 'hind') {
+      } else if (e.kind === 'hind' || e.kind === 'helix') {
         this.engines(v, 0, t, dt);
+      } else if (e.kind === 'asm' && w.mission.launches) {
+        // Off a ship it stands on its flame first, so everything points away from its tail.
+        const c = Math.cos(e.pitch), q = [-Math.sin(e.heading) * c, -Math.sin(e.pitch), Math.cos(e.heading) * c], a = (d: number) => [e.x + q[0] * d, e.y + q[1] * d, e.z + q[2] * d] as const, [ax, ay, az] = a(9), [bx, by, bz] = a(e.state === 'up' ? 30 : 42);
+        P.streak(ax, ay, az, bx, by, bz, 2.6, 5, 2.6, 1.1, 1); const s = a(11); P.spot(s[0], s[1], s[2], 7, 3.4, 1.9, 0.9, 0.8);
+        for (let i = 0; i < (e.state === 'up' ? 4 : 2); i++) { const g = a(12 + rnd(0, 9)); P.add({ x: g[0] + rnd(-1, 1), y: Math.max(1.5, g[1]), z: g[2] + rnd(-1, 1), vx: q[0] * 9 + rnd(-6, 6), vy: g[1] < 14 ? 1.5 : q[1] * 7, vz: q[2] * 9 + rnd(-6, 6), drag: 0.9, life: rnd(2.6, 4), size: 2.4, grow: 8, r: 0.93, g: 0.92, b: 0.91, a: 0.55, spin: rnd(-0.5, 0.5) }); }
       } else if (e.kind === 'asm') {
         if (e.state === 'go') { P.streak(e.x, e.y, e.z + 9, e.x, e.y, e.z + 40, 2.2, 5, 2.6, 1.1, 1); P.spot(e.x, e.y, e.z + 11, 6, 3.4, 1.9, 0.9, 0.8); P.lamp(e.x, e.y, e.z + 14, 50, 0.9, 0.5, 0.25); for (let i = 0; i < 3; i++) P.add({ x: e.x + rnd(-1, 1), y: e.y + rnd(-1, 1), z: e.z + 12 + rnd(0, 7), vy: 1.5, life: rnd(2, 3.2), size: 1.8, grow: 7, r: 0.9, g: 0.9, b: 0.92, a: 0.5, spin: rnd(-0.5, 0.5) }); }
       } else if (e.kind === 'carrier' || e.kind === 'destroyer') {
@@ -429,11 +436,41 @@ export class Stage {
     for (const [id, v] of this.units) if (!live.has(id)) { release(v.u.root); this.units.delete(id); }
   }
 
+  /**
+   * A ship of their fleet, in its own metres (see `sim/fleet.ts`): the water it pushes aside, a fire at every hit that took something out,
+   * and its end. It burns from end to end, rolls over and goes down by the bow or the stern, which takes more than a lap.
+   */
+  private drawShip(e: Entity, v: UnitView, t: number, dt: number) {
+    const H = HULLS[e.kind]!, S = e.ship!, P = this.particles, r = v.u.root, k = e.deadFor, m = H.scale, small = e.kind === 'oscar', ahead = this.world!.player.z - e.z, near = ahead < 1300 && ahead > -420; let drop = 0;
+    if (!e.dead) r.rotation.set(Math.sin(t * 0.5 + e.seed) * 0.005, -e.heading, Math.sin(t * 0.4 + e.seed) * 0.01 + 0.015, 'YXZ');
+    else {
+      if (!v.wrecked) { v.wrecked = true; this.shatter(e, v.u); }
+      const go = clamp((k - 2) / (SINKING - 4), 0, 1), side = e.id % 2 ? 1 : -1, end = (e.id >> 1) % 2 ? 1 : -1; drop = go ** 3.2 * (H.tower[4] + (small ? 8 : 20)) * m;
+      r.rotation.set(end * (small ? 0.3 : 0.17) * go, -e.heading, side * 0.5 * smooth(0.1, 0.9, go), 'YXZ'); r.position.y = e.y - drop; r.visible = go < 1;
+    }
+    if (!near || dt <= 0.0001) return;
+    const at = (x: number, z: number) => aboard(e, x, z), chance = (n: number) => Math.random() < dt * n, half = H.beam / 2;
+    if (!e.dead) {
+      if (chance(6)) { const [x, z] = at(rnd(-half, half) * 0.5, H.length - 3); P.add({ x, y: 0.6, z, life: 9, size: half * 0.45, grow: half * 0.7, r: 0.84, g: 0.91, b: 0.94, a: 0.3, tile: 7, flat: true }); }
+      if (chance(12)) for (const s of [-1, 1]) { const [x, z] = at(s * Math.min(half, 6) * 0.5, 7), [ax, az] = at(s * 60, 30), d = Math.hypot(ax - x, az - z); P.add({ x, y: 0.7, z, vx: ((ax - x) / d) * 5, vz: ((az - z) / d) * 5, life: 4.4, size: 3, grow: 6, r: 0.9, g: 0.95, b: 0.97, a: 0.45, tile: 7, flat: true }); }
+    }
+    // Smoke from the fires, thicker with every one; while it sinks, in three great columns and then from burning oil on the water.
+    const n = S.fires.length, sunk = k > SINKING, rate = e.dead ? (sunk ? Math.max(0, 9 - (k - SINKING) * 0.25) : k < 30 ? 34 : 26) : n ? 8 + 4 * Math.min(n, 4) : 0; if (!rate) return;
+    if (chance(rate)) {
+      const f = !e.dead ? S.fires[Math.floor(Math.random() * Math.min(n, 4))] : { x: rnd(-3, 3), y: H.deck, z: H.length * ([0.24, 0.5, 0.74][Math.floor(Math.random() * 3)] + rnd(-0.03, 0.03)) }, [x, z] = at(f.x, f.z), y = Math.max(1, f.y * m - drop), big = (small ? 0.75 : 1) * (e.dead ? 1.35 : 1);
+      P.add({ x: x + rnd(-2, 2), y: y + 2, z: z + rnd(-2, 2), vx: rnd(4, 9), vy: rnd(9, 16), vz: rnd(-4, 1), life: rnd(3, 4.6), size: 4.6 * big, grow: 13 * big, r: 0.05, g: 0.05, b: 0.055, a: 0.85, spin: rnd(-0.5, 0.5) });
+      if (!sunk || k < SINKING + 10) P.add({ x: x + rnd(-2, 2), y: y + 2, z: z + rnd(-2, 2), vx: 1, vy: 8, life: rnd(0.35, 0.7), size: rnd(2.6, 4.6) * big, grow: 2, r: 4.2, g: 1.35, b: 0.26, a: 0.6, add: true, tile: 2, spin: rnd(-2, 2) });
+    }
+    // Water boiling up around the hull as it goes under.
+    if (e.dead && k > 6 && k < SINKING + 12 && chance(26)) { const [x, z] = at(rnd(-1, 1) * (half + 4), H.length * rnd(0, 1)); P.add({ x, y: 0.7, z, life: 4.5, size: 2.6, grow: 2.6, r: 0.9, g: 0.95, b: 0.97, a: 0.4, tile: 7, flat: true }); if (Math.random() < 0.3) P.add({ x, y: 1, z, vy: rnd(8, 15), lift: -14, life: 1.4, size: 2.4, grow: 4, r: 0.92, g: 0.96, b: 0.98, a: 0.5 }); }
+  }
+
   /** Throw out what the thing was made of. */
   private shatter(e: Entity, u: UnitModel) {
     const f = this.world!.frame, x = f.mapX(e.x, e.z), z = f.mapZ(e.x, e.z), D = this.debris, army = [0x3c4030, 0x2a2b24, 0x17181a], conc = [0x8d8a80, 0x6e6b62, 0x4a4843, 0x2b2a27];
     const vx = f.c * e.vx - f.q * e.vz, vz = f.q * e.vx + f.c * e.vz;
-    if (e.kind === 'shelter' || e.kind === 'bunker') D.burst(x, e.y, z, 46, 2.1, conc);
+    if (e.ship) { const H = HULLS[e.kind]!; for (const q of [0.25, 0.5, 0.75]) { const [a, b] = aboard(e, 0, H.length * q); D.burst(f.mapX(a, b), H.deck * H.scale, f.mapZ(a, b), 16, 2, [0x7f8a90, 0x4d565b, 0x1d2022]); } }
+    else if (e.kind === 'shelter' || e.kind === 'bunker') D.burst(x, e.y, z, 46, 2.1, conc);
     else if (e.kind === 'fuel') D.burst(x, e.y, z, 16, 1.5, [0x9a988c, 0x55534c, 0x222120]);
     else if (e.slot) D.burst(x, e.y, z, 30, 1.9, [0x8d9ba1, 0x55626a, 0x1c1f21], vx * 0.7, vz * 0.7);
     else if (e.air || e.kind === 'parked') D.burst(x, e.y, z, 12, 1.25, [0x64737e, 0x3e474d, 0x1c1f21], vx * 0.6, vz * 0.6);
@@ -472,10 +509,14 @@ export class Stage {
       return m;
     };
     for (const m of w.missiles as Missile[]) {
-      const o = place(m, m.own ? m.weapon : m.weapon, m.dir.x, m.dir.y, m.dir.z, m.seeker === 'command' ? 1.9 : 2.3), u = o.userData;
-      const L = m.seeker === 'command' ? 5.5 : 3.8, tx = m.x - m.dir.x * L, ty = m.y - m.dir.y * L, tz = m.z - m.dir.z * L;
+      const o = place(m, m.weapon, m.dir.x, m.dir.y, m.dir.z, missileSize(m.weapon)), u = o.userData;
+      const L = m.weapon === 's300' ? 6.6 : m.weapon === 'tor' ? 4.4 : 3.8, tx = m.x - m.dir.x * L, ty = m.y - m.dir.y * L, tz = m.z - m.dir.z * L;
+      // Popped out of its tube: only a wisp of gas behind it, and the trail starts where the motor lights.
+      if (m.cold) { P.add({ x: tx, y: ty, z: tz, vx: rnd(-2, 2), vy: rnd(-7, -1), vz: rnd(-2, 2), drag: 1.5, life: rnd(0.5, 0.9), size: 1.3, grow: 4.5, r: 0.86, g: 0.86, b: 0.85, a: 0.3 }); u.px = f.mapX(tx, tz); u.py = ty; u.pz = f.mapZ(tx, tz); continue; }
+      // Burnt out, it coasts on with a thin white thread of vapour.
+      if (m.age >= m.burn && !m.own) P.streak(tx, ty, tz, tx - m.dir.x * 20, ty - m.dir.y * 20, tz - m.dir.z * 20, 0.5, 0.7, 0.75, 0.8, 0.3);
       if (m.age < m.burn) {
-        const s = m.own ? 1 : 1.25;
+        const s = m.own ? 1 : m.weapon === 's300' ? 1.7 : 1.25;
         P.streak(tx, ty, tz, tx - m.dir.x * 13 * s, ty - m.dir.y * 13 * s, tz - m.dir.z * 13 * s, 1.35 * s, 5, 2.5, 0.9, 1);
         P.add({ x: tx, y: ty, z: tz, life: 0.06, size: 3.4 * s, r: 4, g: 2.3, b: 1, a: 0.6, add: true, tile: 1 });
         if (this.look.dark) { const q = this.look.dark; P.lamp(tx, ty, tz, 46, 1.5 * q, 0.95 * q, 0.5 * q); const g = w.terrain.surface(tx, -tz); if (ty - g < 70) P.spot(tx, g + 1.6, tz, 26, 0.8 * q * (1 - (ty - g) / 70), 0.42 * q * (1 - (ty - g) / 70), 0.16 * q * (1 - (ty - g) / 70), 1, true); }
@@ -534,6 +575,8 @@ export class Stage {
       this.cloudAt += rnd(130, 300) * (dry ? 1.9 : 1);
       // Ahead along the route; a puff keeps its place on the map from here on.
       const x = rnd(-420, 420), n = 3 + Math.floor(Math.random() * 4), y = rnd(72, 100) + high, at = this.world!.map.route.toMap(x, this.cloudAt), lx = f.localX(at.x, at.z), lz = f.localZ(at.x, at.z);
+      // Never over a ship you have to find.
+      if (this.world!.entities.some((e) => e.ship && Math.hypot(e.x - lx, e.z - lz) < 330)) continue;
       for (let i = 0; i < n; i++) {
         const c = this.particles.add({ x: lx + rnd(-78, 78), y: y + rnd(-7, 7), z: lz + rnd(-34, 34), life: 1e9, size: rnd(26, 52), r: 1.75, g: 1.74, b: 1.72, a: 0, tile: 6, fadeIn: 0 });
         if (c) { c.spin = 0; c.twist = rnd(-0.5, 0.5); this.clouds.push(c); }
@@ -635,6 +678,17 @@ export class Stage {
       case 'hit':
         if (ev.metal) { for (let i = 0; i < 4; i++) P.add({ x: ev.x, y: ev.y, z: ev.z, vx: rnd(-34, 34), vy: rnd(0, 34), vz: rnd(-34, 34), lift: -60, life: 0.26, size: 0.55, r: 5, g: 3.2, b: 1.4, a: 1, add: true, tile: 1 }); P.add({ x: ev.x, y: ev.y, z: ev.z, life: 0.09, size: 2.6, r: 4, g: 2.6, b: 1.2, a: 0.9, add: true, tile: 1 }); }
         else { const c = ev.water ? [0.9, 0.95, 0.97] : [0.5, 0.43, 0.33]; P.add({ x: ev.x, y: ev.y + 1, z: ev.z, vy: ev.water ? 15 : 8, lift: -14, life: 0.7, size: 1, grow: 3.4, r: c[0], g: c[1], b: c[2], a: 0.62 }); }
+        break;
+      case 'flak':
+        // A black puff with a spark in it, hanging where the shell burst.
+        P.add({ x: ev.x, y: ev.y, z: ev.z, life: 0.09, size: 9, r: 5, g: 3.2, b: 1.6, a: 0.95, add: true, tile: 1, fadeIn: 0 });
+        for (let i = 0; i < 7; i++) P.add({ x: ev.x, y: ev.y, z: ev.z, vx: rnd(-15, 15), vy: rnd(-12, 12), vz: rnd(-15, 15), drag: 3, life: rnd(1.4, 2.8), size: 2.6, grow: 4.6, r: 0.07, g: 0.07, b: 0.075, a: 0.72, spin: rnd(-0.5, 0.5), fadeIn: 0 });
+        for (let i = 0; i < 6; i++) P.add({ x: ev.x, y: ev.y, z: ev.z, vx: rnd(-70, 70), vy: rnd(-50, 50), vz: rnd(-70, 70), drag: 2, life: 0.3, size: 0.6, r: 5, g: 3, b: 1.2, a: 1, add: true, tile: 1, fadeIn: 0 });
+        break;
+      case 'ignite':
+        // The motor lights in mid-air: a flash, and a ball of smoke that is blown back.
+        P.add({ x: ev.x, y: ev.y, z: ev.z, life: 0.12, size: 15, r: 4.4, g: 3, b: 1.6, a: 0.9, add: true, tile: 1, fadeIn: 0 });
+        for (let i = 0; i < 16; i++) P.add({ x: ev.x, y: ev.y, z: ev.z, vx: rnd(-16, 16), vy: rnd(-16, 9), vz: rnd(-16, 16), drag: 2.2, life: rnd(0.9, 1.9), size: 2, grow: 9, r: 0.92, g: 0.91, b: 0.9, a: 0.5, spin: rnd(-0.6, 0.6) });
         break;
       case 'launch':
         for (let i = 0; i < (ev.own ? 5 : 12); i++) P.add({ x: ev.x, y: ev.y, z: ev.z, vx: rnd(-9, 9), vy: rnd(-3, 7), vz: rnd(-9, 9) + (ev.own ? w.player.vz * 0.7 : 0), drag: 1.8, life: rnd(1, 2), size: 1.7, grow: 7, r: 0.88, g: 0.87, b: 0.85, a: 0.5 });

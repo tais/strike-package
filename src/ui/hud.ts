@@ -1,3 +1,4 @@
+import { HULLS } from '../sim/fleet.ts';
 import type { Stage } from '../render/stage.ts';
 import { GUN_CEILING, MAX_AGL, MIN_AGL, type Aim, type Entity, type Key, type World } from '../sim/world.ts';
 import { WEAPONS, isAir } from '../sim/data.ts';
@@ -49,7 +50,7 @@ export class Hud {
     const c = this.c, k = this.k, p = w.player; this.clear();
     this.flash = Math.max(0, this.flash - dt * 2.2); for (const q of ['air', 'ground'] as Key[]) this.denied[q] = Math.max(0, this.denied[q] - dt);
     if (this.flash > 0) { const g = c.createRadialGradient(this.w / 2, this.h / 2, this.h * 0.35, this.w / 2, this.h / 2, this.h * 0.85); g.addColorStop(0, 'rgba(255,60,30,0)'); g.addColorStop(1, `rgba(255,60,30,${0.5 * this.flash})`); c.fillStyle = g; c.fillRect(0, 0, this.w, this.h); }
-    const { n, first } = w.bombers(); this.due = n && first <= SOON && p.alive && w.phase === 'flying' ? Math.max(0.01, first) : 0;
+    const { n, first } = w.mission.launches ? w.launchers() : w.bombers(); this.due = n && first <= SOON && p.alive && w.phase === 'flying' ? Math.max(0.01, first) : 0;
     if (p.alive) { if (w.mission.kind === 'defend' || w.mission.kind === 'escort') this.convoy(w); this.targets(w); this.threats(w); this.around(w); if (!w.deck) this.height(w, dt); this.tanker(w); this.turnCue(w); if (w.deck?.state === 'approach') this.ball(w, w.deck); }
     this.tactical(w, 16 * k, this.h - 306 * k, 208 * k, 290 * k);
     this.weapons(w); this.state(w); this.picture(w); this.top(w, dt); if (w.mission.arcade) this.score(w, dt);
@@ -85,8 +86,11 @@ export class Hud {
   }
 
   private targets(w: World) {
-    const c = this.c, p = w.player, k = this.k;
-    for (const e of w.entities) {
+    const c = this.c, p = w.player, k = this.k, row: number[] = [];
+    if (w.mission.launches) for (const t of w.tankers) if (!t.leaving) { this.stage.project(t.x, t.y, t.z, pt); if (!pt.behind && pt.y < 74 * k) row.push(clamp(pt.x, 60 * k, this.w - 60 * k)); }
+    // What is aimed at first: along the top edge there is only room for one name in a place.
+    const rank = (e: Entity) => (e.id === p.air.target || e.id === p.surface.target ? 0 : 1);
+    for (const e of w.mission.launches ? [...w.entities].sort((a, b) => rank(a) - rank(b)) : w.entities) {
       if (e.dead) continue;
       const aim: Aim | null = e.id === p.air.target ? p.air : e.id === p.surface.target ? p.surface : null;
       const hits = e.raider && e.state === 'fight';
@@ -100,12 +104,14 @@ export class Hud {
       if (off) { c.beginPath(); c.moveTo(x - 8 * k, y + 5 * k); c.lineTo(x, y - 5 * k); c.lineTo(x + 8 * k, y + 5 * k); c.stroke(); }
       else if (e.primary && !aim && !e.air) { c.beginPath(); c.moveTo(x, y - s); c.lineTo(x + s, y + s * 0.8); c.lineTo(x - s, y + s * 0.8); c.closePath(); c.stroke(); }
       else { c.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(x + a * s, y + b * s * 0.45); c.lineTo(x + a * s, y + b * s); c.lineTo(x + a * s * 0.45, y + b * s); } c.stroke(); }
-      const tx = x + s + 7 * k;
+      const tx = x + s + 7 * k, full = off && row.some((q) => Math.abs(q - x) < 92 * k); if (off && !full) row.push(x);
       // How long until this one can launch.
       const secs = e.slot && e.slot.launch < 99 && !gone && !e.hunts ? Math.max(0, e.slot.launch - e.timer) : -1; if (secs >= 0 && !off) this.text(`${Math.ceil(secs)}`, x, y - s - 7 * k, 14, hurry(secs), 'center', true);
       // The big ones take several hits, so show how far along they are.
-      if (e.slot && !off && e.def.hp >= 200 && e.hp < e.def.hp) { const W = 34 * k; c.fillStyle = 'rgba(6,14,18,0.6)'; c.fillRect(x - W / 2 - k, y + s + 4 * k, W + 2 * k, 6 * k); c.fillStyle = AMBER; c.fillRect(x - W / 2, y + s + 5 * k, W * clamp(e.hp / e.def.hp, 0, 1), 4 * k); }
-      if (!aim) { if (off || e.primary || asm) this.text(e.def.short, tx, y + 4 * k, 10, col); continue; }
+      if ((e.slot || e.ship) && !off && e.def.hp >= 200 && e.hp < w.full(e)) { const W = 34 * k; c.fillStyle = 'rgba(6,14,18,0.6)'; c.fillRect(x - W / 2 - k, y + s + 4 * k, W + 2 * k, 6 * k); c.fillStyle = AMBER; c.fillRect(x - W / 2, y + s + 5 * k, W * clamp(e.hp / w.full(e), 0, 1), 4 * k); }
+      // A ship that is about to launch at our fleet.
+      if (e.ship && e.ship.launch <= 30 && !off) this.text(`LAUNCH ${Math.ceil(Math.max(0, e.ship.launch))}`, x, y - s - 7 * k, 12, hurry(e.ship.launch), 'center', true);
+      if (!aim) { if ((off && !full) || (!off && e.primary) || asm) this.text(e.def.short, tx, y + 4 * k, 10, col); continue; }
       if (aim.lock > 0 && !off) { c.save(); c.translate(x, y); c.rotate(Math.PI / 4); const q = s * (1.9 - aim.lock * 0.95); c.strokeStyle = locked ? WHITE : DIM; c.strokeRect(-q / 2, -q / 2, q, q); c.restore(); }
       this.text(e.def.short, tx, y - 5 * k, 11, col, 'left', true);
       // The key to press, right at the target, with the weapon it will send.
@@ -140,7 +146,10 @@ export class Hud {
       const col = m.lock ? RED : 'rgba(255,190,150,0.55)', d = dist3(m, p);
       const inside = !pt.behind && pt.x > 12 && pt.x < this.w - 12 && pt.y > 40 && pt.y < this.h - 12;
       c.strokeStyle = c.fillStyle = col; c.lineWidth = 2 * k;
-      if (inside) { c.beginPath(); c.arc(pt.x, pt.y, (10 + clamp(d / 40, 0, 7)) * k, 0, 7); c.stroke(); }
+      // Four ticks around it while it is far off. Closer by you can see the missile itself, so they leave it alone.
+      const R = (13 + clamp(d / 60, 0, 6)) * k; c.globalAlpha = clamp((d - 70) / 90, 0.15, 1);
+      if (inside) { c.beginPath(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; c.moveTo(pt.x + Math.cos(a) * R, pt.y + Math.sin(a) * R); c.lineTo(pt.x + Math.cos(a) * (R + 5 * k), pt.y + Math.sin(a) * (R + 5 * k)); } c.stroke(); }
+      c.globalAlpha = 1;
       if (m.lock) {
         // Bearing arrow around the jet, nearer and brighter as it closes.
         const a = Math.atan2(m.x - p.x, p.z - m.z); this.stage.project(p.x, p.y, p.z, pt);
@@ -234,7 +243,7 @@ export class Hud {
     const c = this.c, k = this.k, p = w.player; this.panel(X, Y, W, H);
     c.save(); c.beginPath(); c.roundRect(X, Y, W, H, 5 * k); c.clip();
     // Over the convoy the fight is all around, so the display reaches further and looks back too.
-    const wide = w.mission.kind === 'defend', cx = X + W / 2, cy = Y + H * (wide ? 0.62 : 0.8), sc = (H * 0.8) / (wide ? 1250 : 900);
+    const wide = w.mission.kind === 'defend' || w.mission.kind === 'ships', cx = X + W / 2, cy = Y + H * (wide ? 0.62 : 0.8), sc = (H * 0.8) / (wide ? 1250 : 900);
     const at = (x: number, z: number): [number, number] => [cx + (x - p.x) * sc, cy + (z - p.z) * sc];
     // High ground, so ridges to hide behind can be planned for.
     const step = 9 * k;
@@ -254,7 +263,7 @@ export class Hud {
       c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
     }
     // Attackers beyond the edge show on it, so there is always a direction to look in.
-    const hold = (e: Entity): [number, number] => { const [x, y] = at(e.x, e.z); return wide && (e.raider || e.friend) ? [clamp(x, X + 6 * k, X + W - 6 * k), clamp(y, Y + 6 * k, Y + H - 6 * k)] : [x, y]; };
+    const hold = (e: Entity): [number, number] => { const [x, y] = at(e.x, e.z); return wide && (e.raider || e.friend || e.ship) ? [clamp(x, X + 6 * k, X + W - 6 * k), clamp(y, Y + 6 * k, Y + H - 6 * k)] : [x, y]; };
     for (const e of w.entities) this.symbol(e, hold(e), p.air.target === e.id || p.surface.target === e.id);
     for (const t of w.tankers) { const [x, y] = at(t.x, t.z); c.fillStyle = BLUE; c.beginPath(); c.moveTo(x, y - 6 * k); c.lineTo(x + 5 * k, y + 5 * k); c.lineTo(x, y + 2 * k); c.lineTo(x - 5 * k, y + 5 * k); c.fill(); }
     for (const m of w.missiles) { const [x, y] = at(m.x, m.z); c.fillStyle = m.own ? G : RED; c.fillRect(x - 1.6 * k, y - 1.6 * k, 3.2 * k, 3.2 * k); }
@@ -287,6 +296,7 @@ export class Hud {
     const c = this.c, k = this.k; if (e.dead) return;
     c.lineWidth = 1.4 * k;
     if (e.kind === 'carrier' || e.kind === 'destroyer') { const q = e.kind === 'carrier' ? 1 : 0.55; c.fillStyle = BLUE; c.fillRect(x - 5 * q * k, y - 18 * q * k, 10 * q * k, 36 * q * k); return; }
+    if (e.ship) { const H = HULLS[e.kind]!, L = Math.max(9, H.length * 0.075) * k, B = Math.max(2.6, H.beam * 0.13) * k; c.save(); c.translate(x, y); c.rotate(e.heading); c.beginPath(); c.moveTo(0, -L); c.lineTo(B, -L * 0.45); c.lineTo(B, L); c.lineTo(-B, L); c.lineTo(-B, -L * 0.45); c.closePath(); c.fillStyle = e.ship.launch < Infinity ? AMBER : 'rgba(255,194,97,0.4)'; c.fill(); c.strokeStyle = sel ? WHITE : AMBER; c.lineWidth = (sel ? 2.2 : 1.4) * k; c.stroke(); c.restore(); return; }
     if (e.friend && e.air) { c.save(); c.translate(x, y); c.rotate(e.heading); c.fillStyle = BLUE; c.beginPath(); c.moveTo(0, -8 * k); c.lineTo(8 * k, 3 * k); c.lineTo(1.6 * k, 1 * k); c.lineTo(1.4 * k, 8 * k); c.lineTo(-1.4 * k, 8 * k); c.lineTo(-1.6 * k, 1 * k); c.lineTo(-8 * k, 3 * k); c.fill(); c.restore(); return; }
     if (e.friend) { c.fillStyle = BLUE; c.fillRect(x - 2.4 * k, y - 2.4 * k, 4.8 * k, 4.8 * k); return; }
     if (e.raider && !e.air) { c.fillStyle = e.state === 'fight' ? AMBER : RED; c.beginPath(); c.arc(x, y, 3 * k, 0, 7); c.fill(); if (sel) { c.strokeStyle = WHITE; c.strokeRect(x - 6 * k, y - 6 * k, 12 * k, 12 * k); } return; }
@@ -354,6 +364,7 @@ export class Hud {
     if (w.mission.kind === 'defend') { this.watch(w, y); this.messages(dt); return; }
     if (w.mission.kind === 'intercept') { this.fleet(w, y); this.messages(dt); return; }
     if (w.mission.kind === 'escort') { this.buffs(w, y); this.messages(dt); return; }
+    if (w.mission.kind === 'ships') { this.hunt(w, y); this.messages(dt); return; }
     // Progress line with the targets marked on it.
     this.panel(x - 14 * k, y - 11 * k, W + 128 * k, 26 * k); c.fillStyle = 'rgba(165,247,189,0.2)'; c.fillRect(x, y, W, 4 * k); c.fillStyle = G; c.fillRect(x, y, W * f, 4 * k);
     let last = -1e9;
@@ -370,11 +381,33 @@ export class Hud {
     this.text(inbound ? 'MISSILE AWAY' : left ? `${left} ${drones ? 'DRONES ' : ''}LEFT${due || first > 98 ? '' : `, LAUNCH IN ${Math.ceil(first)}`}` : 'CLEAR', x + 104 * k, y + 8 * k, 12.5, inbound ? RED : left ? AMBER : G);
     this.text('FLEET', x + 312 * k, y + 8 * k, 12.5, DIM);
     for (let i = 0; i < w.tally.convoy; i++) { const bx = x + (364 + i * 23) * k; c.fillStyle = i < w.tally.saved ? BLUE : FAINT; c.fillRect(bx, y - 1 * k, 18 * k, 9 * k); }
-    if (!due) return;
+    this.soon(y);
+  }
+  private soon(y: number) {
+    const c = this.c, k = this.k, due = this.due; if (!due) return;
     // The last seconds, too big to miss. Each second lands with a small bump.
     const col = hurry(due), Q = 216 * k, qx = (this.w - Q) / 2, qy = y + 24 * k, wide = '"B612", sans-serif', bump = clamp((due % 1) * 5 - 4, 0, 1);
     this.panel(qx, qy, Q, 50 * k); this.text('LAUNCH IN', qx + 16 * k, qy + 30 * k, 16, col, 'left', true, wide); this.text(`${Math.ceil(due)}`, qx + Q - 38 * k, qy + (37 + bump * 1.5) * k, 34 + bump * 5, col, 'center', true, wide);
     c.fillStyle = FAINT; c.fillRect(qx, qy + 46 * k, Q, 4 * k); c.fillStyle = col; c.fillRect(qx, qy + 46 * k, Q * clamp(due / SOON, 0, 1), 4 * k);
+  }
+
+  /** For an attack on ships: how whole each of them still is, the time to the next launch, and how many hits our own fleet can still take. */
+  private hunt(w: World, y: number) {
+    const c = this.c, k = this.k, own = w.entities.filter((e) => e.ship), gone = Math.max(0, w.tally.primariesTotal - own.length), all = Math.max(own.length, w.tally.primariesTotal), { n, first } = w.launchers(), bars = all * 34 + 34, W = (436 + bars) * k, x = (this.w - W) / 2, q = x + (80 + bars) * k; this.panel(x, y - 13 * k, W, 32 * k);
+    // The ships in the order they have to go, and the ones that count now brighter than the rest.
+    const R = w.rounds, stages = w.mission.spawns.filter((s) => s.primary && !s.wreck).map((s) => s.stage ?? 0);
+    this.text(R ? `STAGE ${R.lap + 1}/${R.laps.length}` : 'SHIPS', x + 12 * k, y + 8 * k, 12.5, G, 'left', true);
+    // Out at the start of the list when something has already left it.
+    for (let i = 0; i < all; i++) {
+      const e = own[i - gone], f = e && !e.dead ? clamp(e.hp / w.full(e), 0, 1) : 0, st = e?.stage ?? stages[i] ?? 0, bx = x + (94 + i * 34 + st * 7) * k; c.fillStyle = FAINT; c.fillRect(bx, y - 1 * k, 28 * k, 9 * k);
+      if (f) { c.globalAlpha = R && st > R.lap ? 0.5 : 1; c.fillStyle = AMBER; c.fillRect(bx, y - 1 * k, 28 * k * f, 9 * k); c.globalAlpha = 1; }
+      else { c.strokeStyle = G; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(bx + 9 * k, y + 3 * k); c.lineTo(bx + 13 * k, y + 7 * k); c.lineTo(bx + 20 * k, y); c.stroke(); }
+    }
+    const inbound = w.entities.some((e) => e.kind === 'asm' && !e.dead);
+    this.text(inbound ? 'MISSILE AWAY' : !n ? 'NO LAUNCHERS LEFT' : `LAUNCH IN ${Math.floor(first / 60)}:${String(Math.floor(first % 60)).padStart(2, '0')}`, q + 8 * k, y + 8 * k, 12.5, inbound ? RED : n ? hurry(first) : G, 'left', n > 0);
+    this.text('FLEET', q + 176 * k, y + 8 * k, 12.5, DIM);
+    for (let i = 0; i < w.tally.convoy; i++) { c.fillStyle = i < w.tally.saved ? BLUE : FAINT; c.fillRect(q + (226 + i * 23) * k, y - 1 * k, 18 * k, 9 * k); }
+    this.soon(y);
   }
 
   /** For an escort: the way to the target, the fighters behind the bombers, and the state of each bomber. */

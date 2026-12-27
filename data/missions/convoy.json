@@ -7,24 +7,24 @@
   "placed": "map",
   "suits": "Made for the A-10C. Bring weapons for vehicles.",
   "mix": "ground",
-  "length": 9334.5448015332,
+  "length": 12765.709091,
   "seed": 23,
   "bonusK": 2500,
   "briefing": "Five friendly vehicles are stuck at a blown bridge in the Tamur valley, and enemy armour is closing in from every side. Circle overhead and hold it off until they can move.",
   "route": {
     "turns": [
-      {"s": 3362.102355, "angle": -240, "r": 440},
-      {"s": 6729.374756, "angle": 240, "r": 440}
+      {"s": 3947.622064, "angle": -228, "r": 600},
+      {"s": 9030.476610, "angle": 228, "r": 600}
     ],
-    "loop": {"from": 2600, "to": 9334.5448015332}
+    "loop": {"from": 2600, "to": 12765.709091}
   },
   "terrain": {
     "kind": "valley",
     "x": 0,
     "z": -2600,
-    "heading": -30,
-    "length": 1500,
-    "width": 800
+    "heading": -24,
+    "length": 2100,
+    "width": 860
   },
   "center": {
     "x": 0,
@@ -49,11 +49,17 @@
     {"kind": "truck", "x": 516, "s": 1466}
   ],
   "waves": [
-    {"at": 0, "text": "Gun trucks from the north-west", "units": [{"kind": "technical", "n": 3, "from": -30, "dist": 1200}]},
-    {"at": 32, "text": "Tanks from the south-east", "units": [{"kind": "tank", "n": 3, "from": 150, "dist": 1150}]},
-    {"at": 74, "text": "Helicopters and gun trucks from the east pass", "units": [{"kind": "hind", "n": 2, "from": 62, "dist": 1500}, {"kind": "technical", "n": 2, "from": 62, "dist": 1100}, {"kind": "manpad", "n": 1, "from": 40, "dist": 520}]},
-    {"at": 116, "text": "Armour from the north-west and the west pass", "units": [{"kind": "tank", "n": 2, "from": -32, "dist": 1180}, {"kind": "bmp", "n": 2, "from": 240, "dist": 950}]},
-    {"at": 158, "text": "Last push: tanks from both ends of the valley", "units": [{"kind": "tank", "n": 2, "from": -28, "dist": 1150}, {"kind": "tank", "n": 2, "from": 152, "dist": 1150}, {"kind": "zsu", "n": 1, "from": -34, "dist": 1260}]}
+    {"at": 0, "text": "Gun trucks from the south and the north", "units": [{"kind": "technical", "n": 2, "from": 180, "dist": 1200}, {"kind": "technical", "n": 2, "from": 0, "dist": 1250}]},
+    {"at": 34, "text": "Armour from both ends of the valley", "units": [{"kind": "bmp", "n": 2, "from": -48, "dist": 1150}, {"kind": "tank", "n": 2, "from": 132, "dist": 1200}]},
+    {"at": 80, "text": "Helicopters from the east, gun trucks on the road", "units": [{"kind": "hind", "n": 2, "from": 62, "dist": 1500}, {"kind": "technical", "n": 2, "from": 180, "dist": 1200}, {"kind": "manpad", "n": 1, "from": 8, "dist": 640}]},
+    {"at": 128, "text": "Armour from the north and the north-west", "units": [{"kind": "bmp", "n": 2, "from": 0, "dist": 1150}, {"kind": "tank", "n": 2, "from": -48, "dist": 1250}]},
+    {"at": 176, "text": "Last push: tanks from the south", "units": [{"kind": "tank", "n": 2, "from": 132, "dist": 1200}, {"kind": "tank", "n": 2, "from": 180, "dist": 1200}, {"kind": "zsu", "n": 1, "from": 0, "dist": 1260}]}
+  ],
+  "hunters": [
+    {"hind": 3, "flanker": 0, "text": "Helicopters ahead, coming for you"},
+    {"hind": 2, "flanker": 1, "text": "Su-35 and helicopters, coming for you"},
+    {"hind": 3, "flanker": 0, "text": "Helicopters ahead, coming for you"},
+    {"hind": 1, "flanker": 2, "text": "Two Su-35s ahead, coming for you"}
   ],
   "moreTankers": 1,
   "scramble": [],
@@ -64,12 +70,14 @@
     {"kind": "flanker", "x": -40, "s": 0, "alt": 100}
   ],
   "tankers": [
-    {"x": 40, "s": 6387, "y": 120},
-    {"x": 40, "s": 9755, "y": 120},
-    {"x": 40, "s": 13122, "y": 120},
-    {"x": 40, "s": 16489, "y": 120},
-    {"x": 40, "s": 19856, "y": 120},
-    {"x": 40, "s": 23224, "y": 120}
+    {"x": 40, "s": 6683, "y": 120},
+    {"x": 40, "s": 8383, "y": 120},
+    {"x": 40, "s": 11766, "y": 120},
+    {"x": 40, "s": 13466, "y": 120},
+    {"x": 40, "s": 16849, "y": 120},
+    {"x": 40, "s": 18549, "y": 120},
+    {"x": 40, "s": 21931, "y": 120},
+    {"x": 40, "s": 23631, "y": 120}
   ],
   "roads": [
     [[60, -300], [70, 900], [14, 1900], [4, 2560], [0, 2640], [-150, 2960], [-520, 3560], [-1080, 4480], [-1500, 5300]],

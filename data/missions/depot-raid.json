@@ -78,8 +78,8 @@
     {"kind": "flanker", "x": 90, "s": 17867, "alt": 100}
   ],
   "guard": [
-    {"kind": "corvette", "x": 60, "s": 2150, "group": "sea1", "until": "bomber-intercept"},
-    {"kind": "corvette", "x": -110, "s": 4050, "group": "sea2", "until": "bomber-intercept"},
+    {"kind": "corvette", "x": 60, "s": 2150, "group": "sea1", "until": "fleet-attack"},
+    {"kind": "corvette", "x": -110, "s": 4050, "group": "sea2", "until": "fleet-attack"},
     {"kind": "samr", "x": 60, "s": 13850, "group": "delta", "until": "convoy"},
     {"kind": "tel", "x": 28, "s": 13825, "group": "delta", "until": "convoy"},
     {"kind": "tel", "x": 92, "s": 13832, "group": "delta", "until": "convoy"},

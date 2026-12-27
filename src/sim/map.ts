@@ -1,6 +1,6 @@
 import type { EnemyKind, MissionDef, Spawn } from './data.ts';
 import { CoastTerrain, MountainTerrain, SeaTerrain, ValleyTerrain, type Terrain } from './terrain.ts';
-import { Route, type Spot } from './route.ts';
+import { Rounds, Route, type Spot } from './route.ts';
 
 export type P2 = [x: number, z: number];
 /** Everything about a mission that stays put, on one map. The simulation, the landscape and the briefing all use this. */
@@ -16,7 +16,8 @@ const maps = new Map<string, MissionMap>();
 
 export function missionMap(m: MissionDef): MissionMap {
   const key = `${m.id}/${m.variant ?? ''}`, have = maps.get(key); if (have) return have;
-  const route = new Route(m.route.turns, m.route.loop?.to ?? m.length, m.route.loop ?? null);
+  // In stages, the drawing shows every stage flown once around.
+  const route = m.route.laps ? new Rounds(m.route.laps, m.route.start!, [...m.route.laps.flatMap((_, i) => [i, i]), ...Array(6).fill(m.route.laps.length - 1)]) : new Route(m.route.turns, m.route.loop?.to ?? m.length, m.route.loop ?? null);
   const t = m.terrain, land = t.kind === 'coast' ? new CoastTerrain(t, route, m.seed) : t.kind === 'mountain' ? new MountainTerrain(t, route, m.seed) : t.kind === 'sea' ? new SeaTerrain(t, route, m.seed) : new ValleyTerrain(t, m.seed);
   const place = (x: number, s: number): Spot => (m.placed === 'route' ? route.toMap(x, s) : { x, z: -s, h: 0 });
   const p2 = (x: number, s: number): P2 => { const p = place(x, s); return [p.x, p.z]; };

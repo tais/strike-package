@@ -1,4 +1,4 @@
-import { ENEMIES, EXTRAS, JETS, MISSIONS, WEAPONS, extrasFor, fit, loaded, loadoutCostK, mixesOf, nearest, tankerSpots, type ExtraId, type JetId, type Mix } from '../sim/data.ts';
+import { ENEMIES, EXTRAS, JETS, MISSIONS, WEAPONS, bombs, extrasFor, fit, loaded, loadoutCostK, mixesOf, nearest, tankerSpots, type ExtraId, type JetId, type Mix } from '../sim/data.ts';
 import { bill, paid, tick, ticked, type Hangar } from '../hangar.ts';
 import { makePlayerJet } from '../render/models/jets.ts';
 import { portrait } from '../render/portrait.ts';
@@ -73,7 +73,7 @@ export function briefing(o: { war: War | null; best: Record<string, number> | nu
     q('.loads').innerHTML = loads(choice.jet).map((l) => { const n = tankerSpots(m, l).length; return `<label class="load"><input type="radio" name="load" value="${l.id}" ${l.id === choice.load ? 'checked' : ''}>
       <strong>${l.name}</strong><span class="cost">${best ? '' : `${money(loadoutCostK(l))} if you fire it all`}</span>
       <p class="stores">${Object.entries(l.stores).map(([k, n2]) => `<span>${n2} × ${WEAPONS[k].short}</span>`).join('')}</p>
-      <p>${l.mix !== now && have.includes(now) ? '<b>More bombs than you asked for, or the target would survive.</b> ' : ''}${best ? 'Hold a weapon key to keep firing.' : l.on[m.id] ?? l.note} ${n} tanker${n > 1 ? 's' : ''} on the way${m.onCall ? ', and more when you run low' : ''}.</p></label>`; }).join('');
+      <p>${l.mix === now || !have.includes(now) ? '' : bombs(JETS[choice.jet].loadouts.find((x) => x.id === l.id)!.mixes[now]?.stores ?? {}) ? '<b>More bombs than you asked for, or the target would survive.</b> ' : '<b>Mostly air has no bombs here, so some were added.</b> '}${best ? 'Hold a weapon key to keep firing.' : l.on[m.id] ?? l.note} ${n} tanker${n > 1 ? 's' : ''} on the way${m.onCall ? ', and more when you run low' : ''}.</p></label>`; }).join('');
   };
   const listExtras = () => {
     const on = ticked(save, choice.jet, !!war);
@@ -95,9 +95,10 @@ export function briefing(o: { war: War | null; best: Record<string, number> | nu
     q('.bars').innerHTML = bar('Stealth', stealth(l.signature)) + bar('Speed', (j.afterburner - 60) / 135) + bar('Turning', ((j.lateral / 122) * (0.14 / j.response) ** 0.5 / (1 + l.drag)) ** 1.6) + bar('Toughness', j.hull / 215) + bar('Cannon', (j.gunRounds / WEAPONS[j.gun].burst!) / 60);
     q('figcaption').innerHTML = m.kind === 'intercept' ? '<span>Red arrows: the raids, flying toward the fleet. Blue: tankers.</span><span>Every bomber launches when its countdown ends.</span>'
       : m.kind === 'defend' ? '<span>Red arrows: where they come from. Blue: tankers.</span><span>The route circles by itself. You move left and right of it.</span>'
+      : m.kind === 'ships' ? '<span>Pink triangles: their ships. Red rings: where their radar sees you with this load. Blue: tankers.</span><span>The route starts around the outside and moves in when those ships have sunk. You move left and right of it.</span>'
       : m.kind === 'escort' ? '<span>Red arrows: fighters after the bombers. Red rings: missile sites that see you with this load. Blue: tankers.</span><span>The sites fire at the bombers when they can’t see you.</span>'
       : `<span>Red rings: where long-range radar sees you with this load. Blue: tankers.</span><span>${l.signature > 0.1 ? 'Stay low behind the hills to get inside them.' : 'Slip between them. They grow while your bay doors are open.'}</span>`;
-    q('[data-level]').textContent = (choice.level === 'training' ? `Hits do a quarter of the damage, with tips as you fly.${m.kind === 'intercept' ? ' Bombers take longer to launch.' : ''}` : choice.level === 'veteran' ? 'Full damage, more fighters, and crews that react faster.' : choice.level === 'ace' ? 'Hits do a quarter more damage. The most fighters and missile sites, and crews that hardly miss a beat.' : 'Full damage. A few missile hits will bring you down.')
+    q('[data-level]').textContent = (choice.level === 'training' ? `Hits do a quarter of the damage, with tips as you fly.${m.kind === 'intercept' ? ' Bombers take longer to launch.' : m.kind === 'ships' ? ' Ships sink sooner and take longer to launch.' : ''}` : choice.level === 'veteran' ? 'Full damage, more fighters, and crews that react faster.' : choice.level === 'ace' ? 'Hits do a quarter more damage. The most fighters and missile sites, and crews that hardly miss a beat.' : 'Full damage. A few missile hits will bring you down.')
       + (war ? ` Pays ${stale(war, m.id, choice.level) ? 'half, because you have won it at this level' : rate(war, m.id, choice.level) === 1 ? 'the normal rate' : more(rate(war, m.id, choice.level))}.` : '');
   };
   /** What takeoff costs, and whether there is money for it. */
@@ -130,14 +131,16 @@ export function briefing(o: { war: War | null; best: Record<string, number> | nu
 
 export function debrief(o: { world: World; /** Only the campaign pays. */ wage: { level: Level; rate: number; stale: boolean } | null; budgetK: number; report: Report | null; day: number; onAgain(): void; onPlan(): void }) {
   const w = o.world, s = settle(w), t = w.tally;
-  const goal = w.mission.goal, defend = w.mission.kind === 'defend', raid = w.mission.kind === 'intercept', buffs = w.mission.kind === 'escort', plural = (n: number, a: string) => `${n} ${a}${n === 1 ? '' : 's'}`;
-  const head = w.phase === 'success' ? (defend || raid || buffs ? goal.won : 'Mission complete') : w.phase === 'down' ? 'Aircraft lost' : goal.missed;
+  const goal = w.mission.goal, defend = w.mission.kind === 'defend', raid = w.mission.kind === 'intercept', buffs = w.mission.kind === 'escort', ships = w.mission.kind === 'ships', plural = (n: number, a: string) => `${n} ${a}${n === 1 ? '' : 's'}`;
+  const head = w.phase === 'success' ? (defend || raid || buffs || ships ? goal.won : 'Mission complete') : w.phase === 'down' ? 'Aircraft lost' : goal.missed;
   const turned = t.dodged ? ` You out-turned ${plural(t.dodged, 'missile')}.` : '';
   const sub = w.phase === 'down'
-    ? (raid ? 'Stay out of the cone right behind a bomber: that is where its tail gun points. Deal with fighters before they get behind you.' : buffs ? 'Fighters turn on you once you hurt them. On TURN, throw the stick over, then go back to the bombers.' : defend ? 'Gun trucks and flak are deadly down low. Stay above them, and dive only when you shoot.'
+    ? (raid ? 'Stay out of the cone right behind a bomber: that is where its tail gun points. Deal with fighters before they get behind you.' : buffs ? 'Fighters turn on you once you hurt them. On TURN, throw the stick over, then go back to the bombers.' : ships ? 'Every ship has guns that reach a low jet. Stay above them, break on TURN, and knock out the launchers first.' : defend ? 'Gun trucks and flak are deadly down low. Stay above them, and dive only when you shoot.'
       : w.loadout.id === 'beast' ? 'Beast mode shows up on every radar. Stay behind the hills, and save flares for the way in.' : t.tracked > 14 ? `Radars tracked you for ${Math.round(t.tracked)} seconds. Stay lower, and keep hills between you and the red rings.` : 'Guns are deadly down low: climb over them or give them a wide berth.')
     : raid
       ? (w.phase === 'success' ? `You brought down ${t.primaries} of ${t.primariesTotal} bombers and ${t.kills.shahed ?? 0} of ${w.mission.raids!.reduce((a, r) => a + (r.swarm ?? 0), 0)} drones. ${t.saved === t.convoy ? 'Nothing got through.' : `${plural(t.convoy - t.saved, 'missile')} got through.`}` + (t.wire ? ` You came home on wire ${t.wire}.` : '') + turned : `Too many missiles got through in raid ${w.wave} of ${w.mission.raids!.length}. ${goal.tip}`)
+    : ships
+      ? (w.phase === 'success' ? `All ${t.primariesTotal} ships sunk in ${Math.floor(t.time / 60)}:${String(Math.floor(t.time % 60)).padStart(2, '0')}. ${t.saved === t.convoy ? 'Our own fleet was never touched.' : `Our own fleet took ${plural(t.convoy - t.saved, 'hit')}.`}` + turned : `You sank ${t.primaries} of ${t.primariesTotal} ships before too many missiles got through. ${goal.tip}`)
     : buffs
       ? (w.phase === 'success' ? (t.saved === t.convoy ? `All ${t.convoy} B-52s are on their way home.` : `${t.saved} of ${t.convoy} B-52s are on their way home.`) + turned : `They lost ${t.convoy - t.saved} of ${t.convoy} bombers and turned back. ${goal.tip}`)
     : defend

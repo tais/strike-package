@@ -111,7 +111,7 @@ function finish() {
 function bonus(w: World) {
   if (w.phase !== 'success') return [];
   const t = w.tally, out = [{ label: 'Mission complete', n: 10000 }, { label: 'Hull left', n: Math.round((w.player.hull / w.jet.hull) * 50) * 100 }];
-  if (t.convoy) out.push({ label: w.mission.kind === 'intercept' ? 'Hits the fleet was spared' : w.mission.kind === 'escort' ? 'B-52s that made it' : 'Convoy vehicles saved', n: t.saved * 2000 });
+  if (t.convoy) out.push({ label: w.mission.kind === 'intercept' || w.mission.kind === 'ships' ? 'Hits the fleet was spared' : w.mission.kind === 'escort' ? 'B-52s that made it' : 'Convoy vehicles saved', n: t.saved * 2000 });
   if (t.wire) out.push({ label: `Carrier landing, wire ${t.wire}`, n: t.wire === 3 ? 5000 : 4000 });
   return out;
 }
@@ -142,6 +142,11 @@ function hint(w: World) {
     if (t >= 14 && t < 18) return 'Line up behind a bomber to use the cannon';
     if (w.entities.some((e) => e.kind === 'asm' && !e.dead)) return `Missile away: shoot it down with ${k.air} before it gets clear`;
     if (!w.jet.afterburning && w.bombers().n && t < 60) return 'They are faster than you: hold full throttle to keep up';
+  } else if (w.mission.kind === 'ships') {
+    if (t >= 5 && t < 10) return 'You circle around the outer ships first. Sink both destroyers to move in closer';
+    if (t >= 10 && t < 15) return `${k.ground} drops on the ship in the box. ${k.next} picks another one`;
+    if (t >= 15 && t < 20) return 'Every hit knocks out guns and launchers. Miss one and you go around again';
+    if (w.entities.some((e) => e.kind === 'asm' && !e.dead)) return `Missile on its way to our fleet: shoot it down with ${k.air}`;
   } else if (w.mission.kind === 'escort') {
     if (t >= 5 && t < 9) return 'Fly with the B-52s and shoot down whatever gets behind them';
     if (t >= 9 && t < 14) return `${k.air} fires at the fighter in the box, ${k.ground} at the missile sites`;
@@ -172,6 +177,8 @@ function dispatch(w: World) {
     switch (e.type) {
       case 'kill': if (e.points) { const q = w.entity(e.id); if (q) hud.pop(q, e.points); } break;
       case 'explosion': { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (e.bomber) sound.bomb(d); else sound.boom(e.size, d); break; }
+      case 'flak': { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (d < 170) sound.boom(e.near ? 0.7 : 0.45, d * 1.6); break; }
+      case 'ignite': sound.launch(false, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z) * 0.6); break;
       case 'launch': sound.launch(e.own, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z)); break;
       case 'release': sound.release(); break;
       case 'flares': if (e.own) sound.flares(); break;

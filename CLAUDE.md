@@ -1,6 +1,6 @@
 # Strike Package: notes for working on the code
 
-A browser game in Three.js: a realistic take on *Raptor: Call of the Shadows*. Six jets, three loads each, pods and engines to fit, five levels, a seven-day campaign where jets are earned, and an arcade mode.
+A browser game in Three.js: a realistic take on *Raptor: Call of the Shadows*. Six jets, three loads each, pods and engines to fit, six levels, a seven-day campaign where jets are earned, and an arcade mode.
 
 - Play: https://tais.github.io/strike-package/
 - What the player sees and how it plays: `README.md`. Read it first.
@@ -24,7 +24,11 @@ These were decided while building. Don't change them without asking.
 - **Stealth has to matter,** and a missile from behind must be beatable with a hard turn.
 - **Keep the pace fast and the camera zoomed out.** Both were changed on request.
 - **Dark menus.** They were cream paper once, and that was too bright. The colours are at the top of `style.css`; the route map darkens itself in `ui/chart.ts`.
-- **Ships stay in deep water.** They once sailed through islands.
+- **Ships stay in deep water.** They once sailed through islands. Fleet attack has no islands at all.
+- **Fleet attack goes in stages, from the outside in.** Around the outer ships until they are gone, and only then closer to the carrier. Its gatling guns spray and seldom hit.
+- **Not too much shooting.** Constant shell fire sounded like one endless gatling gun, so arcade bursts are half as long and twice as strong (`thin` in `world.ts`).
+- **The beeps matter most.** Voices are backup: a pause between calls, and the missile call at most every 30 seconds.
+- **No load without bombs where there is something on the ground** (`bombs()` in `sim/data.ts`). Only Bomber intercept allows it.
 - **Tail guns only where the real bomber has one:** Tu-22M3 and Tu-95, not the Su-34 or Tu-160.
 - **Names:** the game is Strike Package. Don't name the game or a level after the F-35, and don't bring back "Coastal strike".
 - **Git:** commit and push only when asked. A push to `main` puts the game online.
@@ -62,6 +66,8 @@ data/*.json  ->  src/sim/  ->  src/render/  +  src/ui/  +  src/audio.ts, src/rad
 - **`src/sim/engines.ts`**: `wear()` says what a damaged engine does: smoke, quit or sputter. `World` uses it for the jet's speed (`p.out`, `p.weak`), `Stage.engines()` for the smoke of every aircraft. `ENGINES` in `models/index.ts` has the places of the enemies' engines, and `glows()` in `models/kit.ts` draws all nozzles of an aircraft as one thing and can put one out.
 - **`src/sim/arcade.ts`**: `arcade()` fills a mission with more enemies, on top of `harder()`, and makes hits on our B-52s count for more with each level (`frail`), `arm()` and `toughen()` change the load and the jet. The rest of the game asks `mission.arcade`. Arcade flights never touch the budget or the campaign.
 - **Loads:** `loadouts` in `data/jets.json` are sizes, each with up to three `mixes` (`air`, `even`, `ground`). `loaded(load, mix, mission)` in `sim/data.ts` gives the stores. It moves to another mix when the chosen one can't break the mission's hardened targets (`hardTargets`, `breaks`).
+- **`src/sim/fleet.ts`** (`HULLS`): the enemy ships' sizes, guns, launchers and roofs, shared by the rules and `render/models/fleet.ts`. `stepWarship` in `world.ts` steams and shoots, `wound` takes their weapons out one by one, `launchAtFleet` sends cruise missiles, `stepFlightDeck` and `stepTakeoff` send up fighters.
+- **`Rounds`** in `sim/route.ts`: a route in stages. The world has its own copy (`world.rounds`), drawn a few turns ahead, and `go()` changes stage at the next turn that has not begun. The one in `missionMap()` only draws the map, with every stage flown once around.
 - **`src/sim/deck.ts`**: the sizes and places on the carrier, shared by the rules and the model. `World.deck` runs a launch or a landing. `ON_PATH` is how far off the glide path still counts, `ball()` in `ui/hud.ts` draws the help.
 
 ### Two sets of axes
@@ -73,7 +79,7 @@ This is the part that is easiest to get wrong.
 - `Frame` in `sim/route.ts` converts between them (`mapX`, `mapZ`, `localX`, `localZ`). It turns while the route bends.
 - In the renderer, whatever moves goes in `stage.rig`, which carries the jet's axes over the map.
 
-A mission file gives `x` and `s`: along the route when `placed` is `route`, or plain map positions when it is `map` (Convoy).
+A mission file gives `x` and `s`: along the route when `placed` is `route`, or plain map positions when it is `map` (Convoy and Fleet attack).
 
 ### Code style
 
@@ -92,7 +98,7 @@ A mission file gives `x` and `s`: along the route when `placed` is `route`, or p
 - `fine()` doubles the detail and is for the jet you fly only: up to 50,000 triangles. Enemies stay under about 12,000 for aircraft and 2,500 for vehicles. `coarse()` halves it, for the jets parked on the carrier.
 - Weapons get their pylons by themselves: `pylons()` in `jets.ts` measures how far the wing is above them. If you move a wing, move the weapons in `HANGS`, `PODS` and `FITTED` along.
 
-**Level:** a file in `data/missions/`, imported and listed in `MISSIONS` (`sim/data.ts`). It picks a `kind` (`strike`, `defend`, `intercept`, `escort`), a `look` (`render/looks.ts`) and a terrain (`sim/terrain.ts`: coast, sea, mountain, valley). For the campaign, also add it to `GAIN` and `campaignMissions` (`campaign.ts`) and to `PINS` (`ui/theatre.ts`). Each load in `data/jets.json` can have a line about it under `on`. `pay` scales what the level earns. An `escort` level has `bombers` (places in the formation), `attacks` (groups of fighters by distance), `need` (how many must make it), `drop` (the middle of where they bomb) and `train` (where they close up into pairs, and the two lines they then fly). What the bombs should hit has to lie within about 30 metres of those lines. A raid with `swarm` sends that many drones.
+**Level:** a file in `data/missions/`, imported and listed in `MISSIONS` (`sim/data.ts`). It picks a `kind` (`strike`, `defend`, `intercept`, `escort`, `ships`), a `look` (`render/looks.ts`) and a terrain (`sim/terrain.ts`: coast, sea, mountain, valley). For the campaign, also add it to `GAIN` and `campaignMissions` (`campaign.ts`) and to `PINS` (`ui/theatre.ts`). Each load in `data/jets.json` can have a line about it under `on`. `pay` scales what the level earns. An `escort` level has `bombers` (places in the formation), `attacks` (groups of fighters by distance), `need` (how many must make it), `drop` (the middle of where they bomb) and `train` (where they close up into pairs, and the two lines they then fly). What the bombs should hit has to lie within about 30 metres of those lines. A raid with `swarm` sends that many drones. A `ships` level has `launches`, `flights`, `tough` and `route.laps`: `c` is how far to the side a stage passes, `a` how far past the middle it turns, `cross` makes it a figure of eight. Every ship has a `stage`. After changing `laps`, put `length` and the tankers' `s` right again: they follow the drawn line, and each tanker is met just before a half lap begins. `hunters` are who waits in the bends of a circling route.
 
 **Jet:** `data/jets.json`, `JetId` (`sim/data.ts`), a shape in `render/models/jets.ts`, a sound in `audio.ts`, and `fits` in `data/extras.json`. In `jets.ts` it also needs, for every load and mix, a line in `HANGS` with as many weapons as the JSON says, and a line in `FITTED`, `MAKERS` and `PODS` (the arcade rockets). With `"carrier": true` it launches and lands on the ship. A new weapon needs a model in `makeMunition` (`enemies.ts`), a place in the list in `Stage.lay()`, and for ground weapons a place in `pickSurface()`. `"laser": true` draws the beam.
 
@@ -108,6 +114,10 @@ A mission file gives `x` and `s`: along the route when `placed` is `route`, or p
 - The game lowers its own sharpness when frames come late (`Stage.pace()`) and remembers it in the browser. Switch that off when you measure or compare pictures.
 
 **Correctness**
+- A wreck may only explode once (`down`). The ground under it shifts by a hair while the route bends, and it used to blow up again every frame: that was the gatling sound, together with a blast noise that tore 62 times a second.
+- Shapes in `models/` go through `once()`. A turning radar that was merged anew for every ship left six shapes behind per flight.
+- A sunk ship stays where it stopped while the others steam on in circles, so leave room: no two hulls may touch at any moment of the circle.
+- Missiles with `cold` are thrown out first and light after 1.05 seconds (`stepCold`). Until then they can't steer or hit.
 - `missionMap()` remembers maps by mission id and `variant`. If you change a mission in code, give it a new `variant` or you get the old map.
 - The player's roll and pitch are only for show. How the jet flies comes from its speed sideways and up.
 - Spawns are numbered by their order in the mission file, and the campaign saves those numbers. Reordering them moves the wrecks in a campaign that is already running.
@@ -131,6 +141,7 @@ Expect this, from four to eight flights for each load, so a difference of 20 poi
 - The passenger never wins.
 - The veteran wins every flight on every level, at both levels of difficulty, with every mix.
 - At Training the novice wins 75 to 100%, and nearly always 100%.
+- On Fleet attack the veteran wins every flight up to Veteran, in three to five minutes, and nearly every flight at Ace (50 to 75% in beast mode with the F-16V, F-35A and F/A-18E). The novice wins 100% at Training, 50 to 100% at Combat and Veteran, and about 50% at Ace. In arcade mode the veteran wins everything at Combat, and at Ace everything but the F-16V (50 to 75%).
 - At Combat the novice wins 50 to 100% on Convoy, 63 to 100% on Radar belt and 75 to 100% on Bomber intercept. Depot raid is 55 to 100%, except beast mode in the F-16V and F-35A (25 to 50%). B-52 escort is 67 to 100%, except beast mode (33 to 67%).
 - At Veteran the veteran still wins every flight, except now and then in the A-10C on Bomber intercept. The novice wins about 90% on Radar belt and Bomber intercept, 60% on Convoy and B-52 escort, and 45% on Depot raid.
 - At Ace the veteran wins nearly every flight. Beast mode loses one now and then on Depot raid, and in the A-10C on Bomber intercept. The F-14D's `fleet` load is too light for Convoy. The novice wins about 70% on Radar belt, 45% on Bomber intercept, 35% on Convoy, and rarely on B-52 escort and Depot raid.
@@ -157,7 +168,7 @@ await new Promise(requestAnimationFrame); g.draw();
 - Three.js draws a scene only once per animation frame. Wait for a `requestAnimationFrame` before every `draw()`, or it does nothing and timings look far too good.
 - A hidden browser pane pauses the game and stops its animation frames. For tests, put `Object.defineProperty(document, 'hidden', { get: () => false })` first, and keep the page in view when you time anything.
 - To compare speed, draw a batch of frames back to back with `stage.renderer._nodes.nodeFrame.update()` before each `draw()`, then wait for the graphics card (`backend.device.queue.onSubmittedWorkDone()`). That repeats to about 1%. Timing single frames does not.
-- To find mid-flight freezes, count calls to `gl.linkProgram` after takeoff. It should stay at zero in all five levels. WebGPU makes a pipeline or two late after certain flights, but those frames take no longer than others.
+- To find mid-flight freezes, count calls to `gl.linkProgram` after takeoff. It should stay at zero in all six levels. WebGPU makes a pipeline or two late after certain flights, but those frames take no longer than others.
 - For memory, fly each level a few times and compare `g.stage.renderer.info.memory`. It should stay level.
 
 ### Still open
@@ -166,4 +177,4 @@ Speed was measured on the owner's Mac with WebGPU in a Chromium browser: 4 to 6 
 
 ## Next
 
-In no fixed order: a wingman you can send at a target, and bad weather. The new money rules, Veteran and Ace, engine damage, the explosion sounds, the drones, B-52 escort, the F-14D, the new landing help, the night look and the second graphics pass still need the owner's playtest.
+In no fixed order: a wingman you can send at a target, and bad weather. The new money rules, Veteran and Ace, engine damage, the explosion sounds, the drones, B-52 escort, the F-14D, the new landing help, the night look, the second graphics pass, the wider Convoy, Fleet attack, the new launches and the calmer radio still need the owner's playtest.

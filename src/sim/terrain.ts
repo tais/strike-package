@@ -10,7 +10,7 @@ export interface ValleyShape { kind: 'valley'; x: number; z: number; heading: nu
 /** A snowy range with one deep valley winding through it, a second one that splits off and joins again, and lakes on the floor. */
 export interface MountainShape { kind: 'mountain'; from: number; to: number; forks: [number, number][]; lakes: [number, number][] }
 /** Open sea, with a few islands where the file puts them. */
-export interface SeaShape { kind: 'sea'; islands: { x: number; s: number; r: number; h: number }[] }
+export interface SeaShape { kind: 'sea'; /** Islands at plain map positions, for a route that crosses itself. */ map?: boolean; islands: { x: number; s: number; r: number; h: number }[] }
 export type TerrainShape = CoastShape | ValleyShape | MountainShape | SeaShape;
 
 export const CORRIDOR = 235;
@@ -181,6 +181,7 @@ export class CoastTerrain extends StripTerrain {
 export class SeaTerrain extends StripTerrain {
   readonly shape: SeaShape;
   constructor(shape: SeaShape, route: Route, seed: number) { super(route, seed); this.shape = shape; }
+  protected along(X: number, Z: number): [number, number] { return this.shape.map ? [X, -Z] : super.along(X, Z); }
   valley(): [number, number] { return [0, 0]; }
   inHills() { return false; }
   farm() { return 0; }

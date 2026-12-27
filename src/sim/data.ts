@@ -7,8 +7,9 @@ import escort from '../../data/missions/b52-escort.json' with { type: 'json' };
 import convoy from '../../data/missions/convoy.json' with { type: 'json' };
 import belt from '../../data/missions/radar-belt.json' with { type: 'json' };
 import bombers from '../../data/missions/bomber-intercept.json' with { type: 'json' };
+import fleet from '../../data/missions/fleet-attack.json' with { type: 'json' };
 import type { TerrainShape } from './terrain.ts';
-import type { Turn } from './route.ts';
+import type { Lap, Turn } from './route.ts';
 
 export interface WeaponDef {
   name: string; short: string; label: string;
@@ -79,7 +80,9 @@ export interface EnemyDef {
 export type EnemyKind = keyof typeof enemiesJson;
 export interface Spawn { kind: EnemyKind; x: number; s: number; alt?: number; group?: string; moving?: boolean; primary?: boolean;
   /** Number in the mission file, and whether it was already destroyed on an earlier day of the campaign. */
-  n?: number; wreck?: boolean }
+  n?: number; wreck?: boolean;
+  /** Which stage of the attack it belongs to, from 0. */
+  stage?: number }
 /** Attackers that set out at a given time, or as soon as the last wave is beaten. `from` is a compass bearing from the convoy. */
 export interface Wave { at: number; text: string; /** `more` of them are there because of the pilot level; arcade mode doesn't double those. */
   units: { kind: EnemyKind; n: number; more?: number; from: number; dist: number }[] }
@@ -92,18 +95,24 @@ export interface MissionDef {
   id: string; name: string; seed: number; briefing: string; suits: string; bonusK: number;
   /** The mix a jet leaves with unless the player picks another. */
   mix: Mix;
-  /** Destroy marked targets on the way through, keep friendly vehicles alive, stop bombers before they launch, or see our own bombers to their target. */
-  kind: 'strike' | 'defend' | 'intercept' | 'escort';
+  /** Destroy marked targets on the way through, keep friendly vehicles alive, stop bombers before they launch, see our own bombers to their target, or sink a fleet while circling over it. */
+  kind: 'strike' | 'defend' | 'intercept' | 'escort' | 'ships';
   /** Light and weather. At night guns and shoulder missiles have to find the jet without seeing it. */
-  look: 'day' | 'dawn' | 'desert' | 'night' | 'dusk';
+  look: 'day' | 'dawn' | 'desert' | 'night' | 'dusk' | 'north';
   /** Where and when, in a few words. */
   setting: string;
   /** What the marked targets are called: on the display, when one falls, and when the last one does. */
   goal: { hud: string; one: string; all: string; missed: string; won: string; tip: string };
   /** Whether x and s in this file follow the route, or are plain map positions (s is north). */
   placed: 'route' | 'map';
-  length: number; route: { turns: Turn[]; loop?: { from: number; to: number } };
+  length: number; route: { turns: Turn[]; loop?: { from: number; to: number }; /** An attack in stages around `center`, which lies `start` metres ahead. The route stays in a stage until its ships have sunk. */ laps?: Lap[]; start?: number };
   center?: { x: number; s: number }; waves?: Wave[];
+  /** On a route that circles: who waits in each bend for the jet itself, one group after the other and then from the start again. */
+  hunters?: { hind: number; flanker: number; text: string }[];
+  /** For an attack on ships: the seconds until the first of them launches at our own fleet and between two launches of the same ship, */
+  launches?: { first: number; every: number };
+  /** how often the carrier sends up a fighter and how many are in the air at once, and how much more the ships can take than usual. */
+  flights?: { every: number; most: number }; tough?: number;
   /** For an intercept: the raids, and how many hits the fleet can take. */
   raids?: Raid[]; fleet?: number;
   /** For an escort: our bombers and their places in the formation, how many have to make it, where they drop, and the fighters that come for them. `x` is only the side they come from. */
@@ -143,8 +152,8 @@ export const JETS = Object.fromEntries(
 ) as unknown as Record<JetId, JetDef>;
 export const ENEMIES = enemiesJson as unknown as Record<EnemyKind, EnemyDef>;
 export const EXTRAS = extrasJson as unknown as Record<ExtraId, ExtraDef>;
-export const MISSIONS = Object.fromEntries([belt, bombers, convoy, escort, depot].map((m) => [m.id, m as unknown as MissionDef])) as Record<string, MissionDef>;
-export const AIR_KINDS = new Set<EnemyKind>(['flanker', 'hind', 'backfire', 'bear', 'fullback', 'blackjack', 'asm', 'shahed', 'b52']);
+export const MISSIONS = Object.fromEntries([belt, bombers, convoy, fleet, escort, depot].map((m) => [m.id, m as unknown as MissionDef])) as Record<string, MissionDef>;
+export const AIR_KINDS = new Set<EnemyKind>(['flanker', 'hind', 'backfire', 'bear', 'fullback', 'blackjack', 'asm', 'shahed', 'b52', 'helix']);
 
 /** The meeting points used for a load. With fewer tankers, a raid keeps the ones nearest the target and a defence the ones in the middle. */
 export function tankerSpots(m: MissionDef, l: Loadout) {
@@ -157,11 +166,13 @@ export const MIXES: Mix[] = ['air', 'even', 'ground'];
 /** The hardened targets a mission is about, and how many of them a set of weapons can break when none are wasted. */
 export const hardTargets = (m: MissionDef) => (m.arcade ? 0 : m.spawns.filter((s) => s.primary && !s.wreck && ENEMIES[s.kind].hardened).length);
 export const breaks = (stores: Record<string, number>) => Object.entries(stores).reduce((n, [k, c]) => { const w = WEAPONS[k], hit = w.damage * (w.hardened ?? 0); return hit ? n + Math.floor(c / Math.ceil(ENEMIES.shelter.hp / hit)) : n; }, 0);
-/** The mixes a load comes in, and the nearest one to what was asked for that carries enough for the mission's hardened targets. */
+/** The mixes a load comes in, and the nearest one to what was asked for that carries enough for the mission's hardened targets, and something for the ground if there is anything down there. */
 export const mixesOf = (l: LoadDef) => MIXES.filter((m) => l.mixes[m]);
+/** Whether a set of weapons has anything for the ground. Only on Bomber intercept can a jet go without. */
+export const bombs = (stores: Record<string, number>) => Object.keys(stores).some((k) => WEAPONS[k].kind !== 'aam');
 export function nearest(l: LoadDef, want: Mix, m?: MissionDef): Mix {
   const order: Mix[] = want === 'air' ? ['air', 'even', 'ground'] : want === 'even' ? ['even', 'ground', 'air'] : ['ground', 'even', 'air'], have = order.filter((x) => l.mixes[x]), need = m ? hardTargets(m) : 0;
-  return have.find((x) => breaks(l.mixes[x]!.stores) >= need) ?? have[0];
+  return have.find((x) => breaks(l.mixes[x]!.stores) >= need && (!m || m.kind === 'intercept' || bombs(l.mixes[x]!.stores))) ?? have[0];
 }
 /** A size of load with one mix hung on it. */
 export function loaded(l: LoadDef, want: Mix, m?: MissionDef): Loadout { const { mixes, ...rest } = l, mix = nearest(l, want, m); return { ...rest, ...mixes[mix]!, mix }; }

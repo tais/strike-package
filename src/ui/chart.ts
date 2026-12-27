@@ -25,16 +25,16 @@ export class RouteChart {
     this.m = m; this.map = missionMap(m);
     const { route } = this.map, end = m.length, a = route.at(0), b = route.at(end), t = m.terrain;
     // The bearing that points right on the paper.
-    const right = t.kind === 'valley' ? (t.heading * Math.PI) / 180 : Math.atan2(b.x - a.x, -(b.z - a.z)), turn = right - Math.PI / 2;
+    const loop = m.placed === 'map', right = t.kind === 'valley' ? (t.heading * Math.PI) / 180 : m.route.laps ? 0 : loop ? (-24 * Math.PI) / 180 : Math.atan2(b.x - a.x, -(b.z - a.z)), turn = right - Math.PI / 2;
     this.c = Math.cos(turn); this.q = Math.sin(turn); this.k = 1; this.ox = this.oy = 0;
-    const edge = t.kind === 'valley' ? 420 : 600; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    const edge = m.route.laps ? 210 : loop ? 420 : 600; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let s = 0; s <= end; s += 60) { const p = route.at(s), x = this.X(p.x, p.z), y = this.Y(p.x, p.z); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y - edge); y1 = Math.max(y1, y + edge); }
-    if (t.kind === 'valley') { x0 -= edge; x1 += edge; }
+    if (loop) { x0 -= edge; x1 += edge; }
     this.k = Math.min(W / (x1 - x0), H / (y1 - y0)); this.ox = W / 2 - (this.k * (x0 + x1)) / 2; this.oy = H / 2 - (this.k * (y0 + y1)) / 2;
   }
 
   private paintBase() {
-    const w = W / 2, h = H / 2, { land, route } = this.map, k = this.k / 2, ox = this.ox / 2, oy = this.oy / 2, strip = this.m.terrain.kind !== 'valley', dry = land.dry;
+    const w = W / 2, h = H / 2, { land, route } = this.map, k = this.k / 2, ox = this.ox / 2, oy = this.oy / 2, strip = this.m.placed === 'route', dry = land.dry;
     const lo = document.createElement('canvas'); lo.width = w; lo.height = h; const g0 = lo.getContext('2d')!, d = g0.createImageData(w, h);
     const hs = new Float32Array((w + 1) * (h + 1)), al = new Float32Array((w + 1) * (h + 1)).fill(1);
     for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) {
@@ -86,7 +86,7 @@ export class RouteChart {
       c.beginPath(); c.moveTo(x1, y1); for (const s of [-1, 1]) c.lineTo(x1 - Math.cos(a) * h * 1.5 + s * Math.sin(a) * h, y1 - Math.sin(a) * h * 1.5 - s * Math.cos(a) * h); c.fill();
     };
     if (m.center) {
-      const from = new Set((m.waves ?? []).flatMap((w) => w.units.filter((u) => u.dist > 900).map((u) => Math.round(u.from / 30) * 30)));
+      const from = new Set((m.waves ?? []).flatMap((w) => w.units.filter((u) => u.dist > 900).map((u) => Math.round(u.from / 12) * 12)));
       for (const b of from) { const h = (b * Math.PI) / 180, p = (d: number): [number, number] => { const q = place(m.center!.x + Math.sin(h) * d, m.center!.s + Math.cos(h) * d); return [X(q.x, q.z), Y(q.x, q.z)]; }; arrow(...p(1180), ...p(420), RED, 9); }
     }
     // Raids: where they are met, and which way they fly.
@@ -97,7 +97,7 @@ export class RouteChart {
     c.strokeStyle = INK; c.lineWidth = 3.2; c.setLineDash([16, 10]); c.beginPath();
     for (let s = 0; s <= m.length; s += 60) { const u = land instanceof StripTerrain && land.inHills(s) ? land.valley(s)[land instanceof MountainTerrain ? 0 : 1] : 0, p = route.toMap(u, s); if (s) c.lineTo(X(p.x, p.z), Y(p.x, p.z)); else c.moveTo(X(p.x, p.z), Y(p.x, p.z)); }
     c.stroke(); c.setLineDash([]);
-    if (m.route.loop) for (const t of m.route.turns) { const s = t.s + (Math.abs(t.angle) * Math.PI * t.r) / 360, a = route.at(s - 40), b = route.at(s + 40); arrow(X(a.x, a.z), Y(a.x, a.z), X(b.x, b.z), Y(b.x, b.z), INK, 5); }
+    if (m.route.loop || m.route.laps) for (const t of route.legs) { if (Math.abs(t.k * (t.s1 - t.s0)) < 1.2 || t.s1 > m.length) continue; const s = (t.s0 + t.s1) / 2, a = route.at(s - 40), b = route.at(s + 40); arrow(X(a.x, a.z), Y(a.x, a.z), X(b.x, b.z), Y(b.x, b.z), INK, 5); }
     // Tanker meeting points for this load.
     for (const q of tankerSpots(m, load)) {
       const p = route.toMap(q.x, q.s), a = p.h - Math.atan2(this.q, this.c); c.save(); c.translate(X(p.x, p.z), Y(p.x, p.z)); c.rotate(a - Math.PI / 2);
@@ -109,14 +109,14 @@ export class RouteChart {
     for (const s of tg) { const p = place(s.x, s.s), x = X(p.x, p.z), y = Y(p.x, p.z), near = spots.find((q) => Math.hypot(q[0] - x, q[1] - y) < 34); if (near) { near[0] = (near[0] + x) / 2; near[1] = (near[1] + y) / 2; } else spots.push([x, y]); }
     if (!spots.length) { const home = m.center ?? m.labels.find((l) => l.target) ?? { x: 0, s: m.length }, p = place(home.x, home.s); spots.push([X(p.x, p.z), Y(p.x, p.z)]); }
     const [tx, ty] = spots[spots.length - 1];
-    const raid = m.kind === 'strike' || m.kind === 'escort';
+    const raid = m.kind === 'strike' || m.kind === 'escort' || m.kind === 'ships';
     if (raid) for (const [x, y] of spots) { c.beginPath(); c.moveTo(x, y - 19); c.lineTo(x + 18, y + 13); c.lineTo(x - 18, y + 13); c.closePath(); c.strokeStyle = INK; c.lineWidth = 10; c.stroke(); c.strokeStyle = MARK; c.lineWidth = 5; c.stroke(); }
     else { c.fillStyle = m.kind === 'intercept' ? '#1d5fa8' : '#2f6b45'; c.strokeStyle = '#f0ead6'; c.lineWidth = 5; c.beginPath(); c.arc(tx, ty, 14, 0, 7); c.stroke(); c.fill(); }
-    for (const l of m.labels) { const p = place(l.x, l.s); if (l.target) lab(l.text, tx, ty - 32, raid ? MARK : m.kind === 'intercept' ? '#a9cdf0' : '#a3dab6'); else lab(l.text, X(p.x, p.z), Y(p.x, p.z), '#ecd0a4'); }
-    const s0 = route.at(0), s1 = route.at(m.length); lab('Start', X(s0.x, s0.z) + 10, Y(s0.x, s0.z) - 16, PALE, 'left'); if (!m.route.loop && raid) lab('Exit', X(s1.x, s1.z) - 10, Y(s1.x, s1.z) - 16, PALE, 'right');
+    for (const l of m.labels) { const p = place(l.x, l.s); if (m.kind === 'ships') lab(l.text, X(p.x, p.z), Y(p.x, p.z) + (l.s < m.center!.s ? 46 : -30), MARK); else if (l.target) lab(l.text, tx, ty - 32, raid ? MARK : m.kind === 'intercept' ? '#a9cdf0' : '#a3dab6'); else lab(l.text, X(p.x, p.z), Y(p.x, p.z), '#ecd0a4'); }
+    const s0 = route.at(0), s1 = route.at(m.length); lab('Start', X(s0.x, s0.z) + 10, Y(s0.x, s0.z) - 16, PALE, 'left'); if (!m.route.loop && !m.route.laps && raid) lab('Exit', X(s1.x, s1.z) - 10, Y(s1.x, s1.z) - 16, PALE, 'right');
     // North.
     const nx = W - 82, ny = 76, dx = -this.q, dy = -this.c; arrow(nx - dx * 26, ny - dy * 26, nx + dx * 26, ny + dy * 26, PALE, 4); lab('N', nx + dx * 40, ny + dy * 40 + 9, PALE);
     const rings = `With ${load.name.toLowerCase()}, enemy radar rings are ${load.signature > 0.1 ? 'large' : 'small, with gaps between them'}.`;
-    this.el.setAttribute('aria-label', `Map of ${m.name}. ${m.kind === 'intercept' ? `${m.briefing} Red arrows show the seven raids.` : raid ? `${m.briefing}${m.attacks ? ' Red arrows show where fighters come for them.' : ''} ${rings}` : 'The route flies a figure of eight over the convoy, and red arrows show where the enemy comes from.'} ${tankerSpots(m, load).length} tanker drones on the way.`);
+    this.el.setAttribute('aria-label', `Map of ${m.name}. ${m.kind === 'intercept' ? `${m.briefing} Red arrows show the seven raids.` : m.kind === 'ships' ? `${m.briefing} The route circles around the outside of their fleet first, then closer in, and ends in a figure of eight over the carrier.` : raid ? `${m.briefing}${m.attacks ? ' Red arrows show where fighters come for them.' : ''} ${rings}` : 'The route flies a figure of eight over the convoy, and red arrows show where the enemy comes from.'} ${tankerSpots(m, load).length} tanker drones on the way.`);
   }
 }

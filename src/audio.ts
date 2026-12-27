@@ -119,12 +119,12 @@ export class Sound {
     // The shock wave and its first echoes off the ground: a handful of hard spikes within a few hundredths of a second.
     const hits = [[0, 1], [0.0035, 0.6], [0.009, 0.75], [0.016, 0.45], [0.026, 0.5], [0.041, 0.3], [0.06, 0.22]]; let k = 0, kick = 0, tone = 0;
     this.crack = make(0.2, (i) => { while (k < hits.length && i >= hits[k][0] * R) kick = Math.max(kick, hits[k++][1]); kick *= Math.exp(-1 / (R * 0.0022)); tone += (rnd() * 2 - 1 - tone) * 0.7; return Math.tanh(tone * kick * 4); });
-    // Torn air: noise that keeps tearing open and closing again, about sixty times a second and never evenly.
-    let open = 0; this.tear = make(3, () => { if (rnd() < 62 / R) open = Math.max(open, 0.35 + rnd() * 0.65); open *= Math.exp(-1 / (R * 0.011)); return Math.tanh((rnd() * 2 - 1) * (0.16 + open) * 1.9); });
+    // Torn air: noise that swells and sinks in slow, uneven gusts. It once tore open sixty times a second, and that is the pace of a rotary cannon: a few explosions in a row sounded like one.
+    let gust = 0, open = 0; this.tear = make(3, () => { if (rnd() < 13 / R) gust = Math.max(gust, 0.3 + rnd() * 0.7); gust *= Math.exp(-1 / (R * 0.06)); open += (gust - open) / (R * 0.006); return Math.tanh((rnd() * 2 - 1) * (0.42 + open) * 1.6); });
     // Rolling thunder: rumble that swells and sinks, with some grit in it.
     let low = 0, mid = 0, swell = 0.5, to = 0.5; this.roll = make(5, () => { if (rnd() < 7 / R) to = 0.25 + rnd() * 0.75; swell += (to - swell) * (9 / R); const n = rnd() * 2 - 1; low = (low + 0.02 * n) / 1.02; mid += (n - mid) * 0.07; return (low * 3.2 + mid * 0.55) * swell; });
     // Pieces coming down: loose ticks and clatter.
-    let tick = 0, dull = 0, soft = 0.5; this.bits = make(3, () => { if (rnd() < 17 / R) { tick = 0.15 + rnd() * rnd() * 0.85; soft = 0.25 + rnd() * 0.6; } tick *= Math.exp(-1 / (R * 0.009)); dull += (rnd() * 2 - 1 - dull) * soft; return dull * tick * 1.6; });
+    let tick = 0, dull = 0, soft = 0.5; this.bits = make(3, () => { if (rnd() < 8 / R) { tick = 0.15 + rnd() * rnd() * 0.85; soft = 0.25 + rnd() * 0.6; } tick *= Math.exp(-1 / (R * 0.009)); dull += (rnd() * 2 - 1 - dull) * soft; return dull * tick * 1.6; });
   }
   /** One layer of an explosion through a closing filter, straight to the bang's own way out. It starts at once and dies away in `fade` seconds for each 9 dB. */
   private layer(src: AudioBuffer, type: BiquadFilterType, from: number, to: number, t: number, rise: number, fade: number, vol: number, wet = 0, out = this.bang) {
@@ -137,7 +137,7 @@ export class Sound {
    * the roar of the fire, thunder that rolls away and pieces coming down. Small ones are mostly crack and blast; far ones lose the crack, as air swallows high sounds first.
    */
   boom(size: number, dist: number) {
-    const c = this.ctx; if (!c) return; const now = c.currentTime; if (now - this.lastBoom < 0.045 || (size < 1 && this.booms > 7) || this.booms > 14) return; this.lastBoom = now;
+    const c = this.ctx; if (!c) return; const now = c.currentTime; if (now - this.lastBoom < (size < 1.6 ? 0.13 : 0.05) || (size < 1.6 && this.booms > 4) || this.booms > 9) return; this.lastBoom = now;
     // The more that are still going off, the softer the next one, or a busy arcade fight piles up into one wall of noise.
     const crowd = 1 / (1 + 0.16 * Math.max(0, this.booms - 1)), near = clamp(1.2 - dist / 480, 0.1, 1), big = clamp(size / 3.4, 0.12, 1.15), v = near * clamp(0.06 + size * 0.27, 0.12, 1.05) * crowd, t = now + Math.min(0.26, dist / 1500), pitch = 0.9 + Math.random() * 0.2;
     this.booms++;
