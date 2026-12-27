@@ -17,7 +17,7 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 
 - The game is called Strike Package: the military term for different aircraft sent out together on one mission.
 - Three.js in the browser for now. If the game goes native later, it moves to Godot, not Electron or Tauri.
-- Local only. Nothing is published or pushed to GitHub.
+- The code is public on GitHub, and every push to `main` puts the game online with GitHub Pages.
 - Jets are modelled in code, as close to the real aircraft as possible. No bought models.
 - Steering is the arrow keys only: turn, and climb or dive. Letter keys are for weapons and flares. Speed is only full throttle.
 - Two weapon keys, one for aircraft and one for the ground. No weapon selection.
@@ -56,7 +56,7 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 7. **Campaign (done, needs playtesting):** seven days, two of each jet, and every mission you win changes the others.
 8. **Next, in no fixed order:** a wingman you can send at a target, weather, and the F/A-18E with carrier launches and landings (the carrier itself is already modelled).
 
-## To settle before any public release
+## Still to settle
 
 - Whether anyone else already uses the title Strike Package.
-- Whether to use real aircraft names. Fine for a private project; get legal advice before selling.
+- Whether to use real aircraft names. Get legal advice before selling.
