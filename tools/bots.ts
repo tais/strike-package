@@ -22,8 +22,10 @@ export function novice(seed = 1): Bot {
     // Even a beginner turns toward the thing in the target box.
     const box = w.mission.kind === 'defend' ? w.entity(p.surface.target) : undefined; if (box) i.x = clamp((box.x - p.x) / 60 + jink * 0.4, -1, 1);
     if (w.mission.kind === 'intercept') { const b = w.entity(p.air.target) ?? w.entities.find((e) => e.slot && !e.dead && e.state === 'run'); if (b) { i.x = clamp((b.x - p.x) / 60 + jink * 0.4, -1, 1); if (p.z - b.z > 260 && !w.jet.afterburning) i.burner = true; } }
+    if (w.mission.kind === 'escort') { const b = w.entity(p.air.target); if (b) i.x = clamp((b.x - p.x) / 60 + jink * 0.4, -1, 1); }
     i.climb = p.agl > 75 ? -0.3 : p.agl < 60 ? 0.3 : 0;
-    const near = w.missiles.find((m) => !m.own && m.lock && dist3(m, p) < 150);
+    if (w.deck?.state === 'approach') return { ...idleInput(), x: clamp(-w.deck.dx / 14, -1, 1), climb: clamp(-w.deck.dy / 12, -1, 1) };
+    const near = w.missiles.find((m) => !m.own && !m.other && m.lock && dist3(m, p) < 150);
     if (near) { i.x = Math.sign(jink || 1); if (rnd() < 0.02) i.counter = true; }
     shoot(w, i, true);
     return i;
@@ -35,6 +37,7 @@ export function veteran(): Bot {
   let dir = 1, last = -9;
   return (w) => {
     const i = idleInput(), p = w.player, s = w.anchor + p.fwd, hot = w.player.sigma > 0.1;
+    if (w.deck?.state === 'approach') return { ...i, x: clamp(-w.deck.dx / 6, -1, 1), climb: clamp(-w.deck.dy / 4, -1, 1) };
     let want = p.x * 0.6;
     const land = w.map.land;
     if (land instanceof StripTerrain && land.inHills(s + 120)) { const [a, b] = land.valley(s + 60); want = Math.abs(p.x - a) < Math.abs(p.x - b) ? a : b; }
@@ -57,19 +60,24 @@ export function veteran(): Bot {
       let best = 1e9;
       for (const e of w.entities) { const f = p.z - e.z; if (e.dead || f < 30 || f > 760 || !(e.kind === 'asm' || (e.slot && e.state === 'run'))) continue; const v = Math.abs(e.x - p.x) + f * 0.3 - (e.kind === 'asm' ? 300 : 0); if (v < best) { best = v; want = clamp(e.x, -225, 225); if (f > 260 && !w.jet.afterburning) i.burner = true; } }
     }
+    if (w.mission.kind === 'escort') {
+      // Fighters behind the bombers first.
+      let best = 1e9; for (const e of w.entities) { const f = p.z - e.z; if (e.dead || e.state !== 'stalk' || f < 30 || f > 700) continue; const v = Math.abs(e.x - p.x) + f * 0.3; if (v < best) { best = v; want = clamp(e.x, -225, 225); } }
+    }
     i.x = clamp((want - p.x) / 30, -1, 1);
 
     // Above the guns when circling a fight, low between the hills otherwise.
-    let agl = w.mission.kind === 'defend' ? 104 : w.mission.kind === 'intercept' ? 84 : 30;
+    let agl = w.mission.kind === 'defend' ? 104 : w.mission.kind === 'intercept' ? 84 : w.mission.kind === 'escort' ? 100 : 30;
     if (w.entities.some((e) => !e.dead && (e.kind === 'zsu' || e.kind === 'boat') && dist2(e, p) < 280 && e.z < p.z + 60)) agl = 110;
     const primary = w.entities.find((e) => e.primary && !e.dead && p.z - e.z < 560 && p.z - e.z > 0);
     if (primary) { agl = 120; i.x = clamp((primary.x - p.x) / 40, -1, 1); }
     const tk = w.tankers.find((q) => !q.leaving && p.z - q.z < 330 && p.z - q.z > 0);
-    if (tk && !primary) i.x = clamp((tk.x - p.x) / 14, -1, 1);
+    const dry = w.mission.kind === 'intercept' && !Object.keys(p.stores).some((k) => p.stores[k] > 0 && WEAPONS[k].kind === 'aam');
+    if (tk && (!primary || dry)) i.x = clamp((tk.x - p.x) / 14, -1, 1);
     i.climb = clamp((agl - p.agl) / 12, -1, 1);
     if (p.agl <= MIN_AGL + 1 && i.climb < 0) i.climb = 0;
 
-    const inbound = w.missiles.filter((m) => !m.own && m.lock).sort((a, b) => dist3(a, p) - dist3(b, p))[0];
+    const inbound = w.missiles.filter((m) => !m.own && !m.other && m.lock).sort((a, b) => dist3(a, p) - dist3(b, p))[0];
     if (inbound) {
       const d = dist3(inbound, p), now = w.timeToHit(inbound) < DODGE_EARLY * 0.75;
       // Hold until it is close, then throw the stick the other way.
@@ -89,8 +97,8 @@ function shoot(w: World, i: PlayerInput, greedy: boolean) {
   const g = w.entity(p.surface.target), id = p.surface.weapon;
   if (g && p.surface.lock >= 1 && !w.covered(g)) {
     // Keep enough back for the shelters.
-    const left = w.tally.primariesTotal - w.tally.primaries, each = id === 'gbu39' ? 3 : 1;
-    const other = id === 'agm88' || (id === 'gbu39' && p.stores.gbu31 >= left) || (id === 'agm65' && p.stores.gbu31 >= left);
+    const left = w.tally.primariesTotal - w.tally.primaries, small = id === 'gbu39' || id === 'gbu53', each = small ? 3 : 1;
+    const other = id === 'agm88' || (small && p.stores.gbu31 >= left) || (id === 'agm65' && p.stores.gbu31 >= left);
     if (w.mission.kind === 'defend' || g.primary || other || p.stores[id] > left * each) i.bomb = true;
   }
   const reach = WEAPONS[w.jet.gun].range! * 0.8;

@@ -3,7 +3,7 @@
     "kind": "pod",
     "shared": true,
     "priceK": 2000,
-    "fits": {"f16c": {"name": "Sniper targeting pod"}, "f15ex": {"name": "Sniper targeting pod"}, "a10c": {"name": "Sniper targeting pod"}},
+    "fits": {"f16v": {"name": "Sniper targeting pod"}, "f15ex": {"name": "Sniper targeting pod"}, "f14d": {"name": "LANTIRN targeting pod"}, "fa18e": {"name": "ATFLIR targeting pod"}, "a10c": {"name": "Sniper targeting pod"}},
     "note": "Locks ground targets faster and further away, keeps bombs on moving vehicles, and films every hit.",
     "signature": 0.01,
     "drag": 0.01
@@ -12,7 +12,7 @@
     "kind": "pod",
     "shared": true,
     "priceK": 2500,
-    "fits": {"f16c": {"name": "ALQ-184 jamming pod"}, "a10c": {"name": "ALQ-131 jamming pod"}},
+    "fits": {"f16v": {"name": "ALQ-184 jamming pod"}, "a10c": {"name": "ALQ-131 jamming pod"}},
     "note": "Radars take far longer to track you, and some of their missiles lose you.",
     "signature": 0.01,
     "drag": 0.02
@@ -28,7 +28,7 @@
   "decoy": {
     "kind": "inside",
     "priceK": 1200,
-    "fits": {"f35a": {"name": "ALE-70 towed decoys"}, "f16c": {"name": "ALE-50 towed decoys"}},
+    "fits": {"f35a": {"name": "ALE-70 towed decoys"}, "f16v": {"name": "ALE-50 towed decoys"}, "fa18e": {"name": "ALE-55 towed decoys"}},
     "note": "Trails behind the jet and takes the first two radar missiles for you.",
     "signature": 0,
     "drag": 0
@@ -36,7 +36,7 @@
   "tanks": {
     "kind": "tank",
     "priceK": 800,
-    "fits": {"f16c": {"name": "Conformal fuel tanks"}, "f15ex": {"name": "Centreline fuel tank"}, "a10c": {"name": "600-gallon fuel tank"}},
+    "fits": {"f15ex": {"name": "Centreline fuel tank"}, "f14d": {"name": "Two 267-gallon fuel tanks"}, "fa18e": {"name": "480-gallon fuel tank"}, "a10c": {"name": "600-gallon fuel tank"}},
     "note": "60% more fuel for full throttle. A little slower to turn.",
     "signature": 0.06,
     "drag": 0.05
@@ -52,7 +52,7 @@
   "engine": {
     "kind": "engine",
     "priceK": 5000,
-    "fits": {"f35a": {"name": "F135 core upgrade"}, "f16c": {"name": "F110-GE-132 engine"}, "f15ex": {"name": "F110-GE-132 engines"}, "a10c": {"name": "Uprated TF34 engines"}},
+    "fits": {"f35a": {"name": "F135 core upgrade"}, "f16v": {"name": "F110-GE-132 engine"}, "f15ex": {"name": "F110-GE-132 engines"}, "f14d": {"name": "F110-GE-429 engines"}, "fa18e": {"name": "Enhanced F414 engines"}, "a10c": {"name": "Uprated TF34 engines"}},
     "note": "Faster at every throttle setting, and climbs better.",
     "signature": 0,
     "drag": 0

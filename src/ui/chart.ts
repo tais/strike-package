@@ -89,6 +89,8 @@ export class RouteChart {
     }
     // Raids: where they are met, and which way they fly.
     for (const r of m.raids ?? []) { const a = route.at(r.s + 700), b = route.at(r.s + 1250); arrow(X(a.x, a.z), Y(a.x, a.z), X(b.x, b.z), Y(b.x, b.z), RED, 10); }
+    // Fighters that come for our bombers, and from which side.
+    for (const a of m.attacks ?? []) for (const side of new Set(a.fighters.map((f) => Math.sign(f.x)))) { const p = route.toMap(side * 480, a.s + 260), q = route.toMap(side * 120, a.s + 330); arrow(X(p.x, p.z), Y(p.x, p.z), X(q.x, q.z), Y(q.x, q.z), RED, 8); }
     // Grease-pencil route.
     c.strokeStyle = INK; c.lineWidth = 3.2; c.setLineDash([16, 10]); c.beginPath();
     for (let s = 0; s <= m.length; s += 60) { const u = land instanceof StripTerrain && land.inHills(s) ? land.valley(s)[land instanceof MountainTerrain ? 0 : 1] : 0, p = route.toMap(u, s); if (s) c.lineTo(X(p.x, p.z), Y(p.x, p.z)); else c.moveTo(X(p.x, p.z), Y(p.x, p.z)); }
@@ -105,13 +107,14 @@ export class RouteChart {
     for (const s of tg) { const p = place(s.x, s.s), x = X(p.x, p.z), y = Y(p.x, p.z), near = spots.find((q) => Math.hypot(q[0] - x, q[1] - y) < 34); if (near) { near[0] = (near[0] + x) / 2; near[1] = (near[1] + y) / 2; } else spots.push([x, y]); }
     if (!spots.length) { const home = m.center ?? m.labels.find((l) => l.target) ?? { x: 0, s: m.length }, p = place(home.x, home.s); spots.push([X(p.x, p.z), Y(p.x, p.z)]); }
     const [tx, ty] = spots[spots.length - 1];
-    if (m.kind === 'strike') for (const [x, y] of spots) { c.strokeStyle = MARK; c.lineWidth = 5; c.beginPath(); c.moveTo(x, y - 19); c.lineTo(x + 18, y + 13); c.lineTo(x - 18, y + 13); c.closePath(); c.stroke(); }
+    const raid = m.kind === 'strike' || m.kind === 'escort';
+    if (raid) for (const [x, y] of spots) { c.strokeStyle = MARK; c.lineWidth = 5; c.beginPath(); c.moveTo(x, y - 19); c.lineTo(x + 18, y + 13); c.lineTo(x - 18, y + 13); c.closePath(); c.stroke(); }
     else { c.fillStyle = m.kind === 'intercept' ? '#1d5fa8' : '#2f6b45'; c.strokeStyle = '#f0ead6'; c.lineWidth = 5; c.beginPath(); c.arc(tx, ty, 14, 0, 7); c.stroke(); c.fill(); }
-    for (const l of m.labels) { const p = place(l.x, l.s); if (l.target) lab(l.text, tx, ty - 32, m.kind === 'strike' ? MARK : m.kind === 'intercept' ? '#1d4f8a' : '#1f5133'); else lab(l.text, X(p.x, p.z), Y(p.x, p.z), '#5a4326'); }
-    const s0 = route.at(0), s1 = route.at(m.length); lab('Start', X(s0.x, s0.z) + 10, Y(s0.x, s0.z) - 16, INK, 'left'); if (!m.route.loop && m.kind === 'strike') lab('Exit', X(s1.x, s1.z) - 10, Y(s1.x, s1.z) - 16, INK, 'right');
+    for (const l of m.labels) { const p = place(l.x, l.s); if (l.target) lab(l.text, tx, ty - 32, raid ? MARK : m.kind === 'intercept' ? '#1d4f8a' : '#1f5133'); else lab(l.text, X(p.x, p.z), Y(p.x, p.z), '#5a4326'); }
+    const s0 = route.at(0), s1 = route.at(m.length); lab('Start', X(s0.x, s0.z) + 10, Y(s0.x, s0.z) - 16, INK, 'left'); if (!m.route.loop && raid) lab('Exit', X(s1.x, s1.z) - 10, Y(s1.x, s1.z) - 16, INK, 'right');
     // North.
     const nx = W - 82, ny = 76, dx = -this.q, dy = -this.c; arrow(nx - dx * 26, ny - dy * 26, nx + dx * 26, ny + dy * 26, INK, 4); lab('N', nx + dx * 40, ny + dy * 40 + 9, INK);
     const rings = `With ${load.name.toLowerCase()}, enemy radar rings are ${load.signature > 0.1 ? 'large' : 'small, with gaps between them'}.`;
-    this.el.setAttribute('aria-label', `Map of ${m.name}. ${m.kind === 'intercept' ? `${m.briefing} Red arrows show the six raids.` : m.kind === 'strike' ? `${m.briefing} ${rings}` : 'The route flies a figure of eight over the convoy, and red arrows show where the enemy comes from.'} ${tankerSpots(m, load).length} tanker drones on the way.`);
+    this.el.setAttribute('aria-label', `Map of ${m.name}. ${m.kind === 'intercept' ? `${m.briefing} Red arrows show the seven raids.` : raid ? `${m.briefing}${m.attacks ? ' Red arrows show where fighters come for them.' : ''} ${rings}` : 'The route flies a figure of eight over the convoy, and red arrows show where the enemy comes from.'} ${tankerSpots(m, load).length} tanker drones on the way.`);
   }
 }

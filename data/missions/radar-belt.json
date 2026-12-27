@@ -13,7 +13,8 @@
     "won": "Both radars and the bunker destroyed",
     "tip": "Keep one weapon for each radar and climb before you drop: height gives bombs range."
   },
-  "suits": "Sneak through in the F-35A, or hunt the radars in the F-16C.",
+  "suits": "Sneak through in the F-35A, or hunt the radars in the F-16V.",
+  "mix": "even",
   "length": 17600,
   "seed": 41,
   "bonusK": 2400,

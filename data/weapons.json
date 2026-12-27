@@ -13,12 +13,27 @@
   "aim9m": { "name": "AIM-9M", "short": "AIM-9M", "label": "Older heat seeker", "kind": "aam", "seeker": "ir", "costK": 120,
     "range": 260, "cone": 45, "lockTime": 0.35, "speed": 300, "burn": 1.0, "turn": 3.4, "life": 3.0, "damage": 105, "fuse": 10 },
 
+  "aim54": { "name": "AIM-54C Phoenix", "short": "PHOENIX", "label": "Very long-range radar missile", "kind": "aam", "seeker": "radar", "costK": 1500,
+    "range": 800, "cone": 40, "lockTime": 0.7, "speed": 400, "burn": 2.4, "turn": 2.3, "life": 5.6, "damage": 190, "fuse": 14 },
+  "aim7": { "name": "AIM-7M Sparrow", "short": "SPARROW", "label": "Older radar missile", "kind": "aam", "seeker": "radar", "costK": 200,
+    "range": 480, "cone": 42, "lockTime": 0.55, "speed": 340, "burn": 1.5, "turn": 2.7, "life": 4.4, "damage": 125, "fuse": 11 },
+
   "agm88": { "name": "AGM-88 HARM", "short": "HARM", "label": "Radar-killing missile", "kind": "agm", "seeker": "radar", "radarOnly": true, "costK": 300,
     "range": 660, "cone": 60, "lockTime": 0.45, "speed": 380, "burn": 1.8, "turn": 2.6, "life": 5.0, "damage": 150, "fuse": 9, "hardened": 0.1 },
   "agm65": { "name": "AGM-65 Maverick", "short": "MAVERICK", "label": "Guided missile for vehicles", "kind": "agm", "seeker": "ir", "costK": 110,
     "range": 400, "cone": 48, "lockTime": 0.35, "speed": 300, "burn": 1.2, "turn": 3.0, "life": 4.0, "damage": 170, "fuse": 9, "hardened": 0.55 },
+  "agr20": { "name": "AGR-20 APKWS", "short": "APKWS", "label": "Laser-guided rocket, fired from pods", "kind": "agm", "seeker": "ir", "costK": 28, "laser": true,
+    "range": 330, "cone": 50, "lockTime": 0.12, "speed": 390, "burn": 0.8, "turn": 3.6, "life": 2.6, "damage": 62, "fuse": 7, "hardened": 0.15 },
   "gbu39": { "name": "GBU-39 SDB", "short": "GBU-39", "label": "250 lb glide bomb", "kind": "bomb", "costK": 45,
     "rangeBase": 190, "rangePerAlt": 2.3, "speed": 165, "damage": 130, "splash": 16, "hardened": 0.72 },
+  "gbu53": { "name": "GBU-53/B StormBreaker", "short": "GBU-53", "label": "Small glide bomb with its own seeker", "kind": "bomb", "costK": 220, "tracks": true,
+    "rangeBase": 200, "rangePerAlt": 2.3, "speed": 165, "damage": 130, "splash": 14, "hardened": 0.72 },
+  "gbu12": { "name": "GBU-12 Paveway II", "short": "GBU-12", "label": "500 lb laser-guided bomb", "kind": "bomb", "costK": 25, "tracks": true, "laser": true,
+    "rangeBase": 150, "rangePerAlt": 1.6, "speed": 158, "damage": 190, "splash": 24, "hardened": 0.5 },
+  "gbu24": { "name": "GBU-24 Paveway III", "short": "GBU-24", "label": "2,000 lb laser-guided bomb", "kind": "bomb", "costK": 85, "tracks": true, "laser": true,
+    "rangeBase": 155, "rangePerAlt": 1.6, "speed": 156, "damage": 400, "splash": 40, "hardened": 1.0 },
   "gbu31": { "name": "GBU-31 JDAM", "short": "GBU-31", "label": "2,000 lb GPS bomb", "kind": "bomb", "costK": 40,
-    "rangeBase": 145, "rangePerAlt": 1.55, "speed": 155, "damage": 420, "splash": 42, "hardened": 1.0 }
+    "rangeBase": 145, "rangePerAlt": 1.55, "speed": 155, "damage": 420, "splash": 42, "hardened": 1.0 },
+  "mk82": { "name": "Mk 82", "short": "MK 82", "label": "500 lb bomb, dropped by the B-52s", "kind": "bomb", "costK": 4,
+    "rangeBase": 0, "rangePerAlt": 0, "speed": 100, "damage": 220, "splash": 30, "hardened": 1.0 }
 }

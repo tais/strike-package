@@ -2,9 +2,11 @@ import { clamp, damp, dist2, dist3, lerp, makeRng, smooth, turnToward, wrapAngle
 import { CORRIDOR, LocalGround } from './terrain.ts';
 import { Frame } from './route.ts';
 import { missionMap, type MissionMap } from './map.ts';
+import { CHAIN, points, times, toughen } from './arcade.ts';
+import { CAT, DECK_Y, NOSE, ON_PATH, WHEELS, glide, onShip, wireFor, type Deck } from './deck.ts';
 import {
   AIR_KINDS, ENEMIES, WEAPONS, fit,
-  tankerSpots,
+  tankerSpots, hardTargets, breaks,
   type EnemyDef, type EnemyKind, type ExtraId, type Fitted, type JetDef, type JetId, type Loadout, type MissionDef, type Raid, type Spawn, type Wave,
 } from './data.ts';
 
@@ -14,10 +16,10 @@ export interface PlayerInput {
   gun: boolean; burner: boolean;
   /** Fire at the locked aircraft; hit the locked ground target. */
   missile: boolean; bomb: boolean;
-  nextTarget: boolean; counter: boolean;
+  nextTarget: boolean; nextAir: boolean; counter: boolean;
 }
 export const idleInput = (): PlayerInput => ({
-  x: 0, climb: 0, gun: false, burner: false, missile: false, bomb: false, nextTarget: false, counter: false,
+  x: 0, climb: 0, gun: false, burner: false, missile: false, bomb: false, nextTarget: false, nextAir: false, counter: false,
 });
 
 export type SimEvent =
@@ -27,10 +29,13 @@ export type SimEvent =
   | { type: 'release'; weapon: string }
   | { type: 'flares'; x: number; y: number; z: number; vx: number; vz: number; own: boolean }
   | { type: 'gun'; own: boolean; x: number; y: number; z: number }
-  | { type: 'kill'; id: number; kind: EnemyKind }
+  | { type: 'kill'; id: number; kind: EnemyKind; points: number }
   | { type: 'damage'; amount: number }
   | { type: 'warn'; what: 'track' | 'launch' | 'lock' | 'deny' | 'empty'; key?: Key }
   | { type: 'restock' }
+  | { type: 'cat' }
+  | { type: 'trap'; wire: number }
+  | { type: 'waveoff' }
   | { type: 'decoy'; x: number; y: number; z: number }
   | { type: 'msg'; text: string; tone: 'info' | 'good' | 'bad' };
 
@@ -50,20 +55,31 @@ export interface Entity extends V3 {
   /** Its number in the mission file, if it stands still. */
   n?: number;
   /** A bomber's place in the formation, and the seconds it needs before it can launch. */
-  slot?: { x: number; ahead: number; launch: number };
+  /** `next`, `side` and `row` are for the bombers we escort, once they close up for the bombing run. */
+  slot?: { x: number; ahead: number; launch: number; next?: number; side?: number; row?: number };
+  /** Seconds left of a head-on burst, or -1 when this pass has had one. */
+  guns?: number; shells?: number;
+  /** Seconds until a bomber drops flares and chaff again. */
+  drop?: number;
+  /** A strike jet that has turned on you, and until when it still knows where you are. */
+  hunts?: number;
+  /** The bomber an escort stays beside, and on which side. */
+  ward?: number; side?: number; shy?: boolean;
 }
 
 export interface Missile extends V3 {
   id: number; own: boolean; weapon: string; seeker: 'radar' | 'ir' | 'command';
   dir: V3; speed: number; peak: number; turn: number; burn: number; life: number; age: number;
   damage: number; fuse: number; target: number; guide: number; lock: boolean;
+  /** Fired at one of our bombers, so none of the player's business. */
+  other?: boolean;
   /** Time until another hard turn can be tried against this missile. */
   dodge: number; decoy: V3 | null; last: number; done: boolean;
   /** Flying time after which a jammer makes it lose the jet. */
   jammed?: number;
 }
 /** An unmanned tanker, met head-on in the route: fly into it to restock and repair. */
-export interface Tanker extends V3 { id: number; vx: number; vz: number; roll: number; leaving: number; done: boolean }
+export interface Tanker extends V3 { id: number; vx: number; vz: number; roll: number; leaving: number; done: boolean; called?: boolean }
 export interface Bomb extends V3 { id: number; weapon: string; from: V3; to: V3; t: number; time: number; vx: number; vy: number; vz: number; done: boolean;
   /** The vehicle a targeting laser keeps the bomb on. */
   follow: number }
@@ -92,6 +108,8 @@ export interface Player extends V3 {
   burner: boolean; burn: number; sigma: number; alive: boolean; g: number;
   /** Towed decoys left. */
   decoys: number;
+  /** Wheels: 1 is down. The hook only comes down to land on the carrier. */
+  gear: number; hook: boolean;
 }
 
 export type Phase = 'flying' | 'success' | 'incomplete' | 'down';
@@ -102,6 +120,10 @@ export interface Tally {
   saved: number; convoy: number;
   /** Numbers of the fixed targets destroyed, for the campaign. */
   wrecked: number[];
+  /** The wire caught on the carrier, or 0. */
+  wire: number;
+  /** Arcade: points, kills in the running chain and the seconds it has left, and the longest one. */
+  score: number; chain: number; chainFor: number; longest: number;
 }
 
 const PLAYER_ID = 0;
@@ -109,6 +131,8 @@ const PLAYER_ID = 0;
 export const DODGE_LATE = 0.16, DODGE_EARLY = 1.25;
 /** How far to either side of the jet a tanker still counts as hit. */
 const TANKER_REACH = 27;
+/** How far ahead a tanker appears, and its speed as a share of the jet's. One that was called is met sooner. */
+const LEAD = 640, PACE = 0.5, CALLED = 0.35;
 /** How far the jet pulls ahead of the camera on full afterburner. */
 const BURNER_LEAD = 38;
 /** Share of a full hull that one tanker gives back. */
@@ -116,6 +140,10 @@ const REPAIR = 0.5;
 export const MIN_AGL = 22, MAX_AGL = 150;
 /** Height above a flak gun at which it can no longer reach you. */
 export const GUN_CEILING = 92;
+/** Drone speed as a share of the jet's own cruise. */
+const DRONE = 0.66;
+/** Bombs in each B-52, and the metres between two craters. */
+const STICK = 18, GAP = 14;
 
 export class World {
   readonly mission: MissionDef;
@@ -151,6 +179,10 @@ export class World {
   phaseFor = 0;
   /** Highest threat on the player right now: 0 quiet, 1 searched, 2 tracked, 3 missile inbound. */
   threat = 0;
+  /** Set while a carrier jet is on its ship, or on the way down to it. */
+  deck: Deck | null = null;
+  /** When the flying started: later than 0 after a launch from the carrier. */
+  since = 0;
   tally: Tally;
   readonly damageScale: number;
   /** After dark, anything that aims by eye finds the jet later, unless its afterburner shows the way. */
@@ -169,25 +201,28 @@ export class World {
   private vf = 0;
   private dt = 0;
   private old = new Frame();
+  /** Hardened targets still standing. */
+  private hard = 0;
   private tankerQueue: { x: number; s: number; y: number }[];
+  private nextCall = 0;
   private groupCool = new Map<string, number>();
   private said = new Set<string>();
 
   constructor(mission: MissionDef, jetId: JetId, load: Loadout, seed = 1, damageScale = 1, extras: ExtraId[] = []) {
-    const { jet, load: loadout, fx } = fit(jetId, load, extras);
+    const set = fit(jetId, load, extras), jet = mission.arcade ? toughen(set.jet) : set.jet, { load: loadout, fx } = set;
     this.damageScale = damageScale; this.dark = mission.look === 'night';
     this.mission = mission; this.jetId = jetId; this.jet = jet; this.loadout = loadout; this.fx = fx; this.extras = extras;
     this.rng = makeRng(seed * 7919 + mission.seed);
     this.map = missionMap(mission);
     this.frame.set(this.map.route, 0);
     this.terrain = new LocalGround(this.map.land, this.frame);
-    const extra = mission.interceptors.slice(0, jet.interceptors);
+    const extra = mission.interceptors.slice(0, mission.arcade ? 10 : jet.interceptors + (mission.moreFighters ?? 0));
     this.waves = [...(mission.waves ?? [])];
     // On the way to a target everything waits along the route. In a defence it is all there, or comes to you.
     this.raids = [...(mission.raids ?? [])]; this.fleetDue = this.raids.length > 0; this.finish = mission.length;
     this.queue = mission.kind !== 'defend' ? [...mission.spawns.filter((q) => !ENEMIES[q.kind].friend), ...(mission.kind === 'strike' ? extra : [])].sort((a, b) => a.s - b.s) : [];
     if (mission.kind !== 'strike') this.interceptors = extra;
-    this.tankerQueue = tankerSpots(mission, loadout);
+    this.tankerQueue = tankerSpots(mission, loadout); this.hard = hardTargets(mission);
     this.scroll = jet.cruise;
     this.externalTotal = Object.entries(loadout.stores).reduce((a, [k, n]) => a + n - (loadout.internal[k] ?? 0), 0);
     const aim = (): Aim => ({ weapon: '', target: -1, lock: 0, inRange: false, range: 0, picked: false });
@@ -196,13 +231,18 @@ export class World {
       roll: 0, pitch: 0, yaw: 0, hull: jet.hull, systems: { engine: 1, radar: 1, controls: 1 },
       fuel: jet.fuel, counters: jet.countermeasures, counterCool: 0, rounds: jet.gunRounds, spin: 0, gunCarry: 0, burst: 0, burstRest: 0,
       stores: { ...loadout.stores }, bay: 0, bayHold: 0, pending: [], fireCool: { air: 0, ground: 0 }, air: aim(), surface: aim(), stick: 0, breakFor: 0,
-      burner: false, burn: 0, sigma: loadout.signature, alive: true, g: 1, decoys: fx.decoys,
+      burner: false, burn: 0, sigma: loadout.signature, alive: true, g: 1, decoys: fx.decoys, gear: 0, hook: false,
     };
     this.tally = {
       kills: {}, used: {}, rounds: 0, damageTaken: 0, dodged: 0, unseen: 0, tracked: 0, launches: 0, time: 0,
-      primaries: 0, primariesTotal: mission.spawns.filter((s) => s.primary && !s.wreck).length + this.raids.reduce((a, r) => a + r.bombers.length, 0), saved: mission.fleet ?? 0, convoy: mission.fleet ?? 0, wrecked: [],
+      primaries: 0, primariesTotal: mission.spawns.filter((s) => s.primary && !s.wreck).length + this.raids.reduce((a, r) => a + r.bombers.length, 0), saved: mission.fleet ?? 0, convoy: mission.fleet ?? 0, wrecked: [], wire: 0, score: 0, chain: 0, chainFor: 0, longest: 0,
     };
+    for (const b of mission.bombers ?? []) {
+      const e = this.spawnLocal({ kind: 'b52', x: b.x, s: b.ahead, alt: b.alt }); e.heading = 0; e.state = 'run'; e.vz = -jet.cruise; e.slot = { x: b.x, ahead: b.ahead, launch: Infinity }; e.ammo = 3; this.tally.saved = ++this.tally.convoy;
+    }
+    this.attacks = [...(mission.attacks ?? [])];
     if (mission.kind === 'defend') for (const sp of mission.spawns) if (this.spawn(sp).friend) this.tally.saved = ++this.tally.convoy;
+    if (jet.carrier && mission.kind === 'strike' && mission.terrain.kind === 'coast') this.boardShip();
   }
 
   // ------------------------------------------------------------------ main step
@@ -210,8 +250,10 @@ export class World {
   step(dt: number, input: PlayerInput) {
     this.time += dt; this.dt = dt;
     if (this.phase === 'flying') this.tally.time += dt; else this.phaseFor += dt;
+    if (this.tally.chain && (this.tally.chainFor -= dt) <= 0) this.tally.chain = 0;
     this.spawnAhead();
-    this.stepPlayer(dt, input);
+    if (this.jet.carrier && !this.deck && this.raids.length === 0 && this.mission.raids && !this.fleetDue) this.findShip();
+    if (!this.deck || !this.stepDeck(dt, input)) this.stepPlayer(dt, input);
     this.stepTankers(dt);
     this.stepRadars(dt);
     for (const e of this.entities) this.stepEntity(e, dt);
@@ -220,11 +262,15 @@ export class World {
     this.stepBullets(dt);
     this.cleanUp();
     if (this.phase !== 'flying') return;
+    if (this.deck?.state === 'trap') { if (this.deck.speed <= 0 && this.deck.t > 1.1) this.phase = 'success'; return; }
     if (this.mission.kind === 'strike') {
       if (this.anchor >= this.mission.length) this.phase = this.tally.primaries >= this.tally.primariesTotal ? 'success' : 'incomplete';
     } else if (this.mission.kind === 'intercept') {
       if (!this.tally.saved) { this.phase = 'incomplete'; this.say('The fleet is burning. Mission failed.', 'bad'); }
       else if (!this.fleetDue && this.anchor >= this.finish) this.phase = 'success';
+    } else if (this.mission.kind === 'escort') {
+      if (!this.dropped && this.tally.saved < this.mission.need!) { this.phase = 'incomplete'; this.say('Too few bombers left. They are turning back.', 'bad'); }
+      else if (this.anchor >= this.mission.length) this.phase = 'success';
     } else if (!this.tally.saved) {
       this.phase = 'incomplete'; this.say('The convoy is lost.', 'bad');
     } else if (!this.waves.length && ((this.fewFor = this.attackers() <= 2 ? this.fewFor + dt : 0) > 26 || !this.attackers())) {
@@ -243,7 +289,9 @@ export class World {
   attackers() { let n = 0; for (const e of this.entities) if (e.raider && !e.dead) n++; return n; }
 
   /** Bombers still on their way to launch, and the seconds the first of them needs. */
-  bombers() { let n = 0, first = 99; for (const e of this.entities) if (e.slot && !e.dead && e.state === 'run') { n++; first = Math.min(first, e.slot.launch - e.timer); } return { n, first }; }
+  bombers() { let n = 0, first = 99; for (const e of this.entities) if (e.slot && !e.dead && e.state === 'run') { n++; first = Math.min(first, e.slot.launch - e.timer); } return { n, first, drones: this.entities.some((e) => e.kind === 'shahed' && !e.dead && e.state === 'run') }; }
+  /** Drones that got past. The ships shoot most of them down: a sixth of the swarm makes one hit. */
+  leaks = 0; private leak = 4;
 
   /** Where an intercept ends. It moves closer once the last raid has been dealt with. */
   finish = 0;
@@ -255,8 +303,11 @@ export class World {
       // The carrier group comes into view, in clear water.
       if (this.fleetDue && this.lull > 2.5) {
         this.fleetDue = false; let base = Math.min(this.mission.length, this.anchor + 2500); const ships = this.mission.spawns.filter((q) => ENEMIES[q.kind].friend), M = this.map;
-        const dry = () => ships.some((q) => [-120, 0, 120].some((d) => { const c = M.place(q.x, q.s + base - this.mission.length + d); return M.land.shore(c.x, c.z) > -45; })); while (dry() && base < this.mission.length) base += 120;
-        this.finish = base - 330; for (const q of ships) this.queue.push({ ...q, s: q.s + base - this.mission.length }); this.queue.sort((a, b) => a.s - b.s);
+        const dry = () => ships.some((q) => [-200, 0, 200].some((d) => { const c = M.place(q.x, q.s + base - this.mission.length + d); return M.land.shore(c.x, c.z) > -45; })); 
+        // A jet that is going to land there needs the last stretch straight.
+        const bent = () => this.jet.carrier && [-1300, -1100, -900, -700, -500, -300, -100, 100].some((d) => M.route.bend(ships.find((q) => q.kind === 'carrier')!.s + base - this.mission.length + d) !== 0);
+        while ((dry() || bent()) && base < this.mission.length) base += 120;
+        this.finish = base - 330; this.queue = this.queue.filter((q) => q.s < base - 1500); for (const q of ships) this.queue.push({ ...q, s: q.s + base - this.mission.length }); this.queue.sort((a, b) => a.s - b.s);
         this.say(this.tally.primaries >= this.tally.primariesTotal ? this.mission.goal.all : 'That was the last raid. Fleet ahead.', 'good');
       }
       return;
@@ -267,24 +318,41 @@ export class World {
       const e = this.spawnLocal({ kind: b.kind, x: b.x * 1.5, s: this.anchor + 860 + b.ahead * 0.5, alt: b.alt });
       e.primary = true; e.heading = 0; e.state = 'run'; e.slot = { x: b.x, ahead: b.ahead, launch: r.launch * (this.damageScale < 1 ? 1.5 : 1) }; e.vz = -this.scroll; e.cool = 5 + this.rng() * 2;
     }
+    // Packs of four, two packs side by side, one pair of packs behind the other.
+    if (r.swarm) this.leak = Math.round(r.swarm / 6);
+    for (let i = 0; i < (r.swarm ?? 0); i++) {
+      const pack = i >> 2, [dx, dz] = [[0, 0], [-19, 21], [19, 21], [0, 42]][i % 4], x = (pack % 2 ? 1 : -1) * (62 + 34 * ((pack >> 1) % 3)) + dx;
+      const e = this.spawnLocal({ kind: 'shahed', x, s: this.anchor + 640 + (pack >> 1) * 165 + (pack % 2) * 55 + dz, alt: 40 + (pack % 3) * 7 });
+      e.heading = 0; e.state = 'run'; e.slot = { x, ahead: 0, launch: Infinity }; e.vz = -this.scroll;
+    }
     const f = this.interceptors.shift();
-    for (const q of [...r.fighters, ...(f ? [{ x: f.x, alt: f.alt ?? 100 }] : [])]) this.spawnLocal({ kind: 'flanker', x: q.x, s: this.anchor + 1080, alt: q.alt });
+    for (const q of [...r.fighters.filter((x) => !x.close), ...(f ? [{ x: f.x, alt: f.alt ?? 100 }] : [])]) this.spawnLocal({ kind: 'flanker', x: q.x, s: this.anchor + 1080, alt: q.alt });
+    this.assign(r);
     this.say(r.text, 'info');
+  }
+
+  /** Fighters marked `close` fly beside the biggest bomber of the raid until they find you. */
+  private assign(r: Raid) {
+    const big = this.entities.filter((e) => e.slot && !e.dead && e.state === 'run').sort((a, b) => b.def.hp - a.def.hp)[0]; let k = 0;
+    if (big) for (const q of r.fighters) if (q.close) { const s = k++ % 2 ? 1 : -1, e = this.spawnLocal({ kind: 'flanker', x: big.x + s * 62, s: -big.z - 30, alt: q.alt }); e.heading = 0; e.vz = big.vz; e.state = 'escort'; e.ward = big.id; e.side = s; }
   }
 
   /** Flies the run in formation ahead of the jet, shoots back from the tail, launches, and turns for home. */
   private stepBomber(e: Entity, dt: number) {
-    const p = this.player, S = e.slot!, ahead = p.z - e.z, bear = e.kind === 'bear', hurt = 1 - e.hp / e.def.hp;
+    const p = this.player, S = e.slot!, ahead = p.z - e.z, bear = e.kind === 'bear' || e.kind === 'blackjack', small = e.kind === 'fullback', hurt = 1 - e.hp / e.def.hp;
     // Too fast for a jet that does not keep its throttle open.
     const pace = this.scroll < 80 || !this.jet.afterburning ? 88 : this.scroll; let vx = 0, vf = pace;
     if (e.state === 'run') {
-      const place = S.x + Math.sin(this.time * 0.42 + S.x) * 16 + Math.sin(this.time * 1.7 + e.seed) * 5 * hurt;
-      vx = clamp((place - e.x) * 0.7, -34, 34); vf = pace + clamp((this.jet.afterburning ? 1 : 0.2) * (S.ahead + this.anchor + p.z - ahead) * 0.32, -118, 60);
+      // A strike jet weaves hard.
+      const place = S.x + (small ? Math.sin(this.time * 0.95 + e.seed) * 38 : Math.sin(this.time * 0.42 + S.x) * 16) + Math.sin(this.time * 1.7 + e.seed) * 5 * hurt;
+      vx = clamp((place - e.x) * (small ? 1.2 : 0.7), small ? -62 : -34, small ? 62 : 34); vf = pace + clamp((this.jet.afterburning ? 1 : 0.2) * (S.ahead + this.anchor + p.z - ahead) * 0.32, -118, 60);
       e.y = damp(e.y, this.terrain.surface(e.x, -e.z) * 0.6 + e.alt + Math.sin(this.time * 0.6 + e.seed) * 4, 1.2, dt);
       if (e.timer >= S.launch) {
         e.state = 'home'; e.timer = 0;
         const m = this.spawnLocal({ kind: 'asm', x: e.x, s: -e.z + 10, alt: 0 }); m.y = e.y - 6; m.vz = e.vz; m.vx = e.vx * 0.3; m.heading = 0; m.state = 'fall';
         this.events.push({ type: 'launch', x: m.x, y: m.y, z: m.z, own: false, seeker: 'ship' }); this.say('Missile away, heading for the fleet!', 'bad');
+        // With its load gone a strike jet is a fighter again, and it knows where you are.
+        if (small && p.alive && p.air.target !== e.id) { e.hunts = this.time + 16; e.state = 'extend'; e.timer = 0; e.cool = 3; e.ammo = 2; }
       }
     } else {
       // Bank away and climb out of the picture.
@@ -295,11 +363,29 @@ export class World {
     e.roll = damp(e.roll, clamp(e.vx / (bear ? 95 : 70), -0.95, 0.95), 0.5, dt); e.heading = damp(e.heading, clamp(e.vx / 190, -0.6, 0.6), 0.4, dt); e.pitch = damp(e.pitch, e.state === 'home' ? 0.1 : 0, 0.6, dt);
     // The tail gun covers a cone behind.
     const d = dist2(e, p), off = Math.abs(Math.atan2(p.x - e.x, p.z - e.z));
-    if (e.burst > 0) { e.burst -= dt; e.track += dt * 11; while (e.track >= 1) { e.track--; this.shootAtPlayer(e, 300, 0.055, 1.3, 0); } }
-    else if (p.alive && ahead > 40 && d < 330 && off < 0.42 && e.cool <= 0) { e.burst = 0.5; e.cool = 2.6 + this.rng() * 2; }
-    // Flares and chaff against a missile about to arrive.
+    if (e.def.tail && e.burst > 0) { e.burst -= dt; e.track += dt * 11; while (e.track >= 1) { e.track--; this.shootAtPlayer(e, 300, 0.055, 1.3, 0); } }
+    else if (e.def.tail && p.alive && ahead > 40 && d < 330 && off < 0.42 && e.cool <= 0) { e.burst = 0.5; e.cool = 2.6 + this.rng() * 2; }
+    // Now and then a handful of flares and chaff, just in case. The bigger the jet, the more it has to spend.
+    if (e.state === 'run' && (e.drop = (e.drop ?? 3 + this.rng() * 5) - dt) <= 0) {
+      e.drop = (e.kind === 'blackjack' ? 2.5 : bear ? 4 : 5) + this.rng() * (e.kind === 'blackjack' ? 3 : 6);
+      this.events.push({ type: 'flares', x: e.x, y: e.y, z: e.z, vx: e.vx, vz: e.vz, own: false });
+      for (const q of this.missiles) if (q.own && q.lock && q.target === e.id && dist3(q, e) < 170 && this.rng() < (q.seeker === 'ir' ? 0.3 : 0.2)) { q.lock = false; q.decoy = { x: e.x + 10, y: e.y - 18, z: e.z + 22 }; }
+    }
+    // And a last try against a missile about to arrive.
     const m = this.missiles.find((q) => q.own && q.lock && q.target === e.id && dist3(q, e) < 120);
     if (m && e.ammo > 0) { e.ammo--; this.events.push({ type: 'flares', x: e.x, y: e.y, z: e.z, vx: e.vx, vz: e.vz, own: false }); if (this.rng() < 0.16) { m.lock = false; m.decoy = { x: e.x + 14, y: e.y - 20, z: e.z + 20 }; } }
+  }
+
+  /** Straight on, low and slower than any jet. What you fly past is on its way to the fleet. */
+  private stepDrone(e: Entity, dt: number) {
+    const S = e.slot!, ahead = this.player.z - e.z;
+    e.vx = damp(e.vx, clamp((S.x + Math.sin(this.time * 0.5 + (S.x > 0 ? 2 : 0)) * 14 + Math.sin(this.time * 1.3 + e.seed) * 2.5 - e.x) * 0.6, -16, 16), 0.8, dt); e.vz = damp(e.vz, -this.jet.cruise * DRONE, 0.6, dt); e.x += e.vx * dt; e.z += e.vz * dt;
+    e.y = damp(e.y, Math.max(this.terrain.surface(e.x, -e.z) + 24, e.alt) + Math.sin(this.time * 1.1 + e.seed) * 1.6, 0.8, dt);
+    e.roll = damp(e.roll, clamp(e.vx / 40, -0.4, 0.4), 0.4, dt); e.heading = clamp(-e.vx / e.vz, -0.3, 0.3);
+    if (ahead > -12 || e.state !== 'run' || this.phase !== 'flying') return;
+    e.state = 'home';
+    if (++this.leaks % this.leak === 0) { this.tally.saved = Math.max(0, this.tally.saved - 1); this.say(this.tally.saved ? `A drone hit the fleet. It can take ${this.tally.saved} more.` : 'The fleet is hit again.', 'bad'); }
+    else this.say('Drones are getting past you!', 'bad', `leak${this.leaks >> 2}`);
   }
 
   /** Falls clear, lights its motor and runs for the fleet. There are a few seconds to shoot it down. */
@@ -323,7 +409,7 @@ export class World {
       if (!e.def.attack) continue;
       e.raider = true; e.heading = wrapAngle(h + Math.PI - this.frame.h);
     }
-    const f = this.interceptors.shift(); if (f) this.spawnLocal({ ...f, s: this.anchor + 1100 });
+    for (const f of this.interceptors.splice(0, this.mission.arcade && this.wave % 2 ? 2 : 1)) this.spawnLocal({ ...f, s: this.anchor + 1100 });
     this.say(w.text, 'info');
   }
 
@@ -333,6 +419,7 @@ export class World {
     }
     if (this.waves.length) this.sendWaves(this.dt);
     if (this.mission.raids) this.sendRaids();
+    if (this.mission.attacks) this.sendFighters();
   }
 
   /** From the coordinates in the mission file. */
@@ -347,7 +434,7 @@ export class World {
       x: sp.x, y: air ? ground + (sp.alt ?? 60) : ground, z: -sp.s, vx: 0, vy: 0, vz: 0,
       heading: air || sp.kind === 'boat' || sp.kind === 'corvette' ? Math.PI : this.rng() * 6.28, roll: 0, pitch: 0,
       group: sp.group, primary: !!sp.primary, moving: !!sp.moving, air, friend: !!def.friend, raider: false, foe: -1, aim: 0, track: 0, sees: false, range: 0,
-      cool: 1 + this.rng(), burst: 0, ammo: { tel: 3, corvette: 5, manpad: 1, flanker: 4, backfire: 2, bear: 2 }[sp.kind as string] ?? 0,
+      cool: 1 + this.rng(), burst: 0, ammo: { tel: 3, corvette: 5, manpad: 1, flanker: 4 }[sp.kind as string] ?? def.flares ?? 0,
       state: 'patrol', timer: 0, seed: this.rng() * 100, alt: sp.alt ?? 0,
     };
     if (sp.kind === 'shelter' || sp.kind === 'bunker' || sp.kind === 'parked' || sp.kind === 'fuel') e.heading = sp.kind === 'parked' ? -Math.PI / 2 : 0;
@@ -358,6 +445,74 @@ export class World {
     if (sp.wreck) { e.dead = true; e.hp = 0; e.deadFor = 1e6; }
     this.entities.push(e);
     return e;
+  }
+
+  // ------------------------------------------------------------------ carrier
+
+  /** Start on the port bow catapult, with a destroyer for company. */
+  private boardShip() {
+    const ship = this.spawnLocal({ kind: 'carrier', x: 0, s: 0 }), p = this.player, [x, z] = onShip(ship, CAT.x0, CAT.z0);
+    ship.x -= x; ship.z -= z - NOSE; this.spawnLocal({ kind: 'destroyer', x: 175, s: 230 });
+    this.deck = { state: 'hold', ship, t: 0, run: 0, speed: 0, dx: 0, dy: 0, vx: 0, vy: 0 };
+    this.scroll = 11; p.vz = -11; p.y = DECK_Y + WHEELS; p.agl = p.y; p.gear = 1;
+  }
+
+  /** The raids are over and the ship is in reach: wheels and hook down, and follow the glide path. */
+  private findShip() {
+    const p = this.player, ship = this.entities.find((e) => e.kind === 'carrier'); if (!ship || !p.alive || this.phase !== 'flying') return;
+    const g = glide(ship, 0), left = p.z - g.z; if (left > 780 || left < 500) return;
+    const at = glide(ship, left / Math.cos(g.h));
+    this.deck = { state: 'approach', ship, t: 0, run: left / Math.cos(g.h), speed: 0, dx: p.x - at.x, dy: p.y - at.y, vx: p.vx, vy: p.vy };
+    // The fleet looks after what is still in the air.
+    for (const e of this.entities) if (e.kind === 'flanker' && !e.dead) { e.ammo = 0; e.state = 'extend'; e.timer = 0; } for (const m of this.missiles) if (!m.own) m.lock = false;
+    this.tankerQueue.length = 0; for (const t of this.tankers) t.leaving ||= 0.01;
+    this.say('Cleared to land. Fly through the gates.', 'info');
+  }
+
+  /** Flies the jet while it is on the ship or coming down to it. False hands it back to the pilot. */
+  private stepDeck(dt: number, input: PlayerInput): boolean {
+    const d = this.deck!, p = this.player, j = this.jet, x0 = p.x, y0 = p.y; d.t += dt;
+    if (d.state === 'away' || d.state === 'around') {
+      // Off the ship: the pilot steers, and the jet climbs by itself until it is told otherwise.
+      p.gear = Math.max(0, p.gear - dt / 1.6); p.hook = p.hook && p.gear > 0.5; if (!input.climb && d.t < 2.4 && p.agl < 74) p.agl += 24 * dt;
+      if (p.gear <= 0 && d.t > 2.4 && d.state === 'away') this.deck = null; return false;
+    }
+    if (d.state === 'approach' && !p.alive) { d.state = 'around'; return false; }
+    if (d.state === 'hold' || d.state === 'stroke') {
+      p.burner = true; p.burn = damp(p.burn, 1, 0.45, dt);
+      if (d.state === 'hold' && d.t > 1.1) { d.state = 'stroke'; d.t = 0; this.events.push({ type: 'cat' }); }
+      const long = Math.hypot(CAT.x1 - CAT.x0, CAT.z1 - CAT.z0) * 1.25;
+      if (d.state === 'stroke') { const end = j.cruise - 11; d.speed = Math.min(end, d.speed + (end * end) / (2 * long) * dt); d.run += d.speed * dt; }
+      this.scroll = 11 + d.speed; this.anchor += this.scroll * dt; this.turnFrame(dt);
+      const k = d.run / long, [x] = onShip(d.ship, CAT.x0 + (CAT.x1 - CAT.x0) * k, CAT.z0 + (CAT.z1 - CAT.z0) * k);
+      p.x = x; p.y = DECK_Y + WHEELS; p.z = -this.anchor; p.pitch = damp(p.pitch, d.run > long * 0.8 ? 0.16 : 0, 0.2, dt);
+      if (d.run >= long) { d.state = 'away'; d.t = 0; this.since = this.time; this.say('Airborne. You have control.', 'info'); p.agl = p.y - p.ground; this.vf = p.vx = 0; }
+    } else {
+      // Engines hold the approach speed by themselves; the stick only moves the jet across and up and down the path.
+      const down = d.state === 'approach';
+      p.burner = false; p.burn = damp(p.burn, 0, 0.2, dt); p.gear = Math.min(1, p.gear + dt / 1.8); p.hook = true;
+      this.scroll = down ? damp(this.scroll, 68, 0.9, dt) : 11 + (d.speed = Math.max(0, d.speed - 20 * dt)); p.fwd = damp(p.fwd, 0, 0.3, dt);
+      this.anchor += this.scroll * dt; this.turnFrame(dt); p.z = -(this.anchor + p.fwd);
+      const g0 = glide(d.ship, 0); d.run = (p.z - g0.z) / Math.cos(g0.h);
+      if (down) {
+        const far = clamp((d.run - 330) / 200, 0, 1), sway = clamp(d.run / 300, 0, 1);
+        d.vx = damp(d.vx, clamp(input.x, -1, 1) * 24 + Math.sin(this.time * 0.9) * 2.6 * sway, 0.22, dt); d.vy = damp(d.vy, clamp(input.climb, -1, 1) * 9 + Math.sin(this.time * 0.7 + 2) * 1.3 * sway, 0.2, dt);
+        // The computer brings the jet near the path; the last bit is up to the pilot.
+        d.dx += (d.vx - Math.sign(d.dx) * Math.max(0, Math.abs(d.dx) - 30) * 0.9 * far) * dt; d.dy += (d.vy - Math.sign(d.dy) * Math.max(0, Math.abs(d.dy) - 9) * 0.9 * far) * dt;
+        d.dy = Math.max(d.dy, -0.052 * Math.max(0, d.run) - 4);
+      } else { d.dx = damp(d.dx, 0, 0.5, dt); d.dy = 0; }
+      const g = glide(d.ship, d.run); p.x = g.x + d.dx; p.y = Math.max(DECK_Y + WHEELS, g.y + d.dy);
+      p.yaw = damp(p.yaw, g.h + (down ? d.vx / 210 : 0), 0.3, dt); p.roll = damp(p.roll, down ? clamp(d.vx / 60, -0.45, 0.45) : 0, 0.18, dt); p.pitch = damp(p.pitch, down ? 0.13 + d.vy / 160 : 0, 0.2, dt);
+      const wide = Math.abs(d.dx) > ON_PATH.x || Math.abs(d.dy) > ON_PATH.y;
+      if (down && ((d.run < 150 && (Math.abs(d.dx) > ON_PATH.x * 1.7 || Math.abs(d.dy) > ON_PATH.y * 1.7)) || (d.run <= 0 && wide))) {
+        d.state = 'around'; d.t = 0; p.agl = p.y - p.ground; this.vf = 0; p.vx = d.vx; this.events.push({ type: 'waveoff' }); this.say(`Too ${Math.abs(d.dy) / ON_PATH.y > Math.abs(d.dx) / ON_PATH.x ? (d.dy > 0 ? 'high' : 'low') : d.dx > 0 ? 'far right' : 'far left'}. Go around and try again.`, 'info');
+      } else if (down && d.run <= 0) {
+        d.state = 'trap'; d.t = 0; d.speed = this.scroll - 11; this.tally.wire = wireFor(d.dy); this.events.push({ type: 'trap', wire: this.tally.wire }); this.say(`Wire ${this.tally.wire}. Welcome aboard.`, 'good');
+      } else if (!down && d.speed > 0) d.t = 0;
+    }
+    p.ground = this.terrain.surface(p.x, -p.z); p.agl = p.y - p.ground; p.vx = dt > 0 ? (p.x - x0) / dt : 0; p.vy = dt > 0 ? (p.y - y0) / dt : 0; p.vz = -this.scroll; p.g = 1;
+    if (this.phase === 'flying' && d.state === 'approach') p.fuel = Math.max(0, p.fuel - dt * j.burnCruise);
+    this.stepWeapons(dt, idleInput()); this.stepSignature(); return true;
   }
 
   // ------------------------------------------------------------------ player
@@ -485,7 +640,7 @@ export class World {
       p.gunCarry += dt * g.rate!;
       while (p.gunCarry >= 1 && p.rounds > 0) { p.gunCarry--; p.rounds--; p.burst++; this.tally.rounds++; this.shootGun(); }
       // The trigger is limited to short bursts, so holding it doesn't empty the gun in three seconds.
-      if (p.burst >= g.burst!) { p.burst = 0; p.burstRest = g.rest!; p.gunCarry = 0; }
+      if (p.burst >= g.burst!) { p.burst = 0; p.burstRest = g.rest! * (this.mission.arcade ? 0.3 : 1); p.gunCarry = 0; }
       this.events.push({ type: 'gun', own: true, x: p.x, y: p.y, z: p.z });
     }
 
@@ -494,7 +649,7 @@ export class World {
     p.bay = damp(p.bay, p.bayHold > 0 ? 1 : 0, 0.09, dt);
     if (p.bay < 0.01) p.bay = 0;
 
-    this.aimAir(dt);
+    this.aimAir(dt, inp.nextAir);
     this.aimSurface(dt, inp.nextTarget);
     this.pull('air', inp.missile, dt);
     this.pull('ground', inp.bomb, dt);
@@ -519,7 +674,7 @@ export class World {
     const inside = this.externalLeft(a.weapon) === 0 && this.jet.bayOpen > 0;
     if (inside) p.bayHold = 1.05;
     p.pending.push({ key, weapon: a.weapon, target: a.target, t: inside ? 0.28 : 0.04 });
-    p.fireCool[key] = 0.34;
+    p.fireCool[key] = this.mission.arcade ? 0.15 : 0.34;
   }
 
   /** Reach of a weapon from the current height. */
@@ -527,56 +682,67 @@ export class World {
     const w = WEAPONS[id], p = this.player;
     const pod = this.fx.laser && w.kind !== 'aam' ? 1.2 : 1;
     if (w.kind === 'bomb') return (w.rangeBase! + w.rangePerAlt! * (p.y - p.ground)) * pod;
-    return w.range! * (0.5 + 0.5 * p.systems.radar) * (id === 'aim120' ? this.jet.reach : 1) * (this.fx.heat && w.kind === 'aam' ? 1.2 : 1) * pod;
+    return w.range! * (0.5 + 0.5 * p.systems.radar) * (w.kind === 'aam' && w.seeker === 'radar' ? this.jet.reach : 1) * (this.fx.heat && w.kind === 'aam' ? 1.2 : 1) * pod;
   }
   private aboard(kinds: string[]) { return Object.keys(this.player.stores).filter((k) => this.player.stores[k] > 0 && kinds.includes(WEAPONS[k].kind)); }
 
-  /** Up close the heat seeker, further out the radar missile. */
-  private pickAir(d: number): string {
+  /** Up close the heat seeker, further out a radar missile: the smallest one that gets there. */
+  private pickAir(d: number, e?: Entity | null): string {
+    // A guided rocket is plenty for a drone.
+    if (e?.kind === 'shahed' && this.player.stores.agr20 > 0) return 'agr20';
     const have = this.aboard(['aam']);
     const near = have.find((k) => WEAPONS[k].seeker === 'ir');
     if (near && d < this.weaponRange(near) * 0.95) return near;
-    return have.find((k) => WEAPONS[k].seeker === 'radar') ?? near ?? '';
+    const far = have.filter((k) => WEAPONS[k].seeker === 'radar').sort((x, y) => WEAPONS[x].range! - WEAPONS[y].range!);
+    return far.find((k) => d < this.weaponRange(k) * 0.9) ?? far[far.length - 1] ?? near ?? '';
   }
 
   /** The right tool for a ground target, leaving the big bombs for the shelters when something else will do. */
   private pickSurface(e: Entity, d: number): string {
     const big = (e.def.radar ?? 0) >= 600;
-    const order = e.def.hardened ? ['gbu31', 'gbu39', 'agm65'] : big ? ['agm88', 'agm65', 'gbu39', 'gbu31'] : ['agm65', 'gbu39', 'agm88', 'gbu31'];
+    const order = e.def.hardened ? ['gbu31', 'gbu24', 'gbu39', 'gbu53', 'agm65', 'gbu12', 'agr20'] : big ? ['agm88', 'agm65', 'gbu12', 'gbu39', 'gbu53', 'gbu31', 'gbu24', 'agr20'] : ['agr20', 'agm65', 'gbu12', 'gbu39', 'gbu53', 'agm88', 'gbu31', 'gbu24'];
     const have = order.filter((k) => this.player.stores[k] > 0 && (!WEAPONS[k].radarOnly || e.def.radar));
     return have.find((k) => d <= this.weaponRange(k)) ?? have[0] ?? '';
   }
 
   private bearing(e: Entity) { const p = this.player; return Math.abs(Math.atan2(e.x - p.x, p.z - e.z)); }
 
-  private aimAir(dt: number) {
-    const p = this.player, a = p.air, have = this.aboard(['aam']);
+  private aimAir(dt: number, next: boolean) {
+    const p = this.player, a = p.air, have = this.aboard(['aam']); if (p.stores.agr20 > 0 && this.entities.some((e) => e.kind === 'shahed' && !e.dead)) have.push('agr20');
     if (!have.length) { Object.assign(a, { weapon: '', target: -1, lock: 0, inRange: false }); return; }
     const reach = Math.max(...have.map((k) => this.weaponRange(k)));
-    let best: Entity | null = null, bs = Infinity;
+    const cand: { e: Entity; score: number }[] = [];
     for (const e of this.entities) {
-      if (e.dead || !e.air) continue;
-      const d = dist2(p, e), w = this.pickAir(d), ang = this.bearing(e);
+      if (e.dead || !e.air || e.friend) continue;
+      const d = dist2(p, e), w = this.pickAir(d, e), ang = this.bearing(e); if (!w) continue;
       if (d > reach * 1.4 || d < 14 || ang > (WEAPONS[w].cone! * Math.PI) / 180) continue;
-      const score = ang * 1.3 + d / 420 + (e.kind === 'hind' ? 0.6 : e.kind === 'asm' ? -1.2 : e.slot && e.state !== 'run' ? 0.9 : 0) + (this.covered(e) ? 4 : 0) - (e.id === a.target ? 0.35 : 0);
-      if (score < bs) { bs = score; best = e; }
+      const score = ang * 1.3 + d / 420 + (e.kind === 'hind' ? 0.6 : e.kind === 'asm' ? -1.2 : e.state === 'stalk' ? -0.4 : e.slot && e.state !== 'run' ? 0.9 : 0) + (this.covered(e) ? 4 : 0) - (e.id === a.target ? 0.35 : 0);
+      cand.push({ e, score });
     }
-    this.settleAim(a, best, best ? this.pickAir(dist2(p, best)) : have[0], dt);
+    cand.sort((x, y) => x.score - y.score);
+    // The jet picks, until the pilot does. His choice stands until enough is on its way to it.
+    const cur = cand.findIndex((c) => c.e.id === a.target); let best: Entity | null = cand[0]?.e ?? null;
+    if (next && cand.length > 1) { best = cand[(cur + 1) % cand.length].e; a.picked = true; }
+    else if (a.picked && cur >= 0 && !this.covered(cand[cur].e)) best = cand[cur].e;
+    else a.picked = false;
+    this.settleAim(a, best, best ? this.pickAir(dist2(p, best), best) : have[0], dt);
   }
 
   private aimSurface(dt: number, next: boolean) {
     const p = this.player, a = p.surface, have = this.aboard(['agm', 'bomb']);
     if (!have.length) { Object.assign(a, { weapon: '', target: -1, lock: 0, inRange: false }); return; }
     const reach = Math.max(...have.map((k) => this.weaponRange(k)));
-    const cand: { e: Entity; score: number; w: string }[] = [];
+    const cand: { e: Entity; score: number; w: string }[] = [], keep = this.tankerQueue.length || this.tankers.some((t) => !t.leaving && t.z < p.z) ? 0 : this.hard;
     for (const e of this.entities) {
       if (e.dead || e.air || e.friend) continue;
       const d = dist2(p, e), ang = this.bearing(e);
       if (d > reach * 1.35 || d < 16 || ang > 1.0) continue;
       const w = this.pickSurface(e, d); if (!w) continue;
-      const soft = this.mission.kind === 'strike' && (e.kind === 'truck' || e.kind === 'manpad' || e.kind === 'parked' || e.kind === 'fuel');
+      const soft = (this.mission.kind === 'strike' || this.mission.kind === 'escort') && (e.kind === 'truck' || e.kind === 'manpad' || e.kind === 'parked' || e.kind === 'fuel' || (this.mission.arcade && !e.def.radar && !e.def.hardened));
       // Never spend a big bomb on a truck unless the pilot insists.
       if (soft && w === 'gbu31' && !next && a.target !== e.id) continue;
+      // Past the last tanker, what the hardened targets need stays aboard, unless the pilot insists.
+      if (keep && !(e.primary && e.def.hardened) && WEAPONS[w].hardened! > 0.5 && !next && a.target !== e.id && breaks({ ...p.stores, [w]: p.stores[w] - 1 }) < keep) continue;
       let score = ang * 1.5 + d / 420 + (d > this.weaponRange(w) ? 1 : 0) + (soft ? 0.7 : 0) + (this.covered(e) ? 4 : 0);
       // Whatever is already shooting at the convoy comes first.
       if (e.raider) score *= e.state === 'fight' ? 0.5 : 0.8;
@@ -597,7 +763,7 @@ export class World {
     a.target = e.id; a.weapon = weapon; a.range = this.weaponRange(weapon);
     const d = dist2(p, e); a.inRange = d <= a.range;
     const quick = e.air ? this.fx.heat : this.fx.laser;
-    const was = a.lock, time = (WEAPONS[weapon].lockTime ?? 0.3) * (1 + (1 - p.systems.radar) * 1.5) * (quick ? 0.45 : 1);
+    const was = a.lock, time = (WEAPONS[weapon].lockTime ?? 0.3) * (1 + (1 - p.systems.radar) * 1.5) * (quick ? 0.45 : 1) * (this.mission.arcade ? 0.4 : 1) * (WEAPONS[weapon].seeker === 'radar' ? e.def.jam ?? 1 : 1);
     // A pod has the target sorted out before it comes into range.
     a.lock = a.inRange ? Math.min(1, a.lock + dt / time) : quick && d < a.range * 1.3 ? Math.min(0.9, a.lock + dt / time) : Math.max(0, a.lock - dt * 2);
     if (was < 1 && a.lock >= 1) this.events.push({ type: 'warn', what: 'lock' });
@@ -652,10 +818,10 @@ export class World {
     this.events.push({ type: 'release', weapon: id });
     if (w.kind === 'bomb') {
       const d = dist2(p, e), time = Math.max(1.0, d / Math.max(w.speed, this.scroll * 1.05));
-      // Without a laser on it, a moving vehicle is not quite where the bomb was told it would be.
-      const lead = this.fx.laser ? time : time * (0.45 + this.rng() * 0.9);
+      // Without a laser on it or a seeker of its own, a moving vehicle is not quite where the bomb was told it would be.
+      const tracks = this.fx.laser || !!w.tracks, lead = tracks ? time : time * (0.45 + this.rng() * 0.9);
       const to = { x: e.x + e.vx * lead, y: e.y + (e.def.hardened ? 4 : 0), z: e.z + e.vz * lead };
-      this.bombs.push({ id: this.nextId++, weapon: id, x: p.x, y: p.y - 2, z: p.z, from: { x: p.x, y: p.y - 2, z: p.z }, to, t: 0, time, vx: 0, vy: 0, vz: -1, done: false, follow: this.fx.laser && Math.hypot(e.vx, e.vz) > 1 ? e.id : -1 });
+      this.bombs.push({ id: this.nextId++, weapon: id, x: p.x, y: p.y - 2, z: p.z, from: { x: p.x, y: p.y - 2, z: p.z }, to, t: 0, time, vx: 0, vy: 0, vz: -1, done: false, follow: tracks && Math.hypot(e.vx, e.vz) > 1 ? e.id : -1 });
     } else {
       this.events.push({ type: 'launch', x: p.x, y: p.y, z: p.z, own: true, seeker: w.seeker! });
       this.missiles.push({
@@ -673,7 +839,7 @@ export class World {
     this.events.push({ type: 'flares', x: p.x, y: p.y, z: p.z, vx: p.vx, vz: p.vz, own: true });
     const v = Math.hypot(p.vx, p.vy, p.vz);
     for (const m of this.missiles) {
-      if (m.own || !m.lock) continue;
+      if (m.own || m.other || !m.lock) continue;
       const d = dist3(m, p);
       if (d > 330) continue;
       const timing = this.timeToHit(m) > 0.25 && d < 230 ? 1 : 0.5;
@@ -691,17 +857,18 @@ export class World {
   // ------------------------------------------------------------------ tankers
 
   private stepTankers(dt: number) {
-    const p = this.player, T = this.terrain, LEAD = 640, PACE = 0.5;
+    const p = this.player, T = this.terrain;
     while (this.tankerQueue.length && this.anchor > this.tankerQueue[0].s - LEAD / (1 - PACE)) {
       const q = this.tankerQueue.shift()!;
       this.tankers.push({ id: this.nextId++, x: q.x, y: q.y, z: -(this.anchor + LEAD), vx: 0, vz: -this.scroll * PACE, roll: 0, leaving: 0, done: false });
     }
+    this.callTanker();
     for (const t of this.tankers) {
       const ahead = p.z - t.z, dx = p.x - t.x, near = ahead < 340 && ahead > -20;
       if (!t.leaving && p.alive && ahead < 44 && ahead > -14 && Math.abs(dx) < TANKER_REACH) { this.restock(); t.leaving = 0.01; }
       if (t.leaving) t.leaving += dt;
       // Slower than the jet, so you run into it; once you have, it clears off upward.
-      const pace = t.leaving ? -p.vz + 40 : this.scroll * PACE;
+      const pace = t.leaving ? -p.vz + 40 : this.scroll * (!t.called ? PACE : near ? CALLED : 0.1);
       t.vz = damp(t.vz, -pace, 0.5, dt);
       t.vx = damp(t.vx, t.leaving ? (t.x > 0 ? 46 : -46) : near ? clamp(dx * 0.3, -11, 11) : 0, 0.6, dt);
       t.x += t.vx * dt; t.z += t.vz * dt;
@@ -715,11 +882,22 @@ export class World {
     this.tankers = this.tankers.filter((t) => !t.done);
   }
 
+  /** Hunting bombers there is no time to wait for the next meeting point, so a tanker comes to a jet that has little left to stop them with. */
+  private callTanker() {
+    const p = this.player, on = this.mission.onCall, next = this.tankerQueue[0];
+    if (!on || this.deck || !p.alive || this.time < this.nextCall || p.rounds > this.jet.gunRounds * on.shells || this.aboard(['aam']).length) return;
+    if (this.tankers.some((t) => !t.leaving) || (next && next.s - LEAD / (1 - PACE) - this.anchor < 200)) return;
+    if (!this.raids.length && !this.entities.some((e) => !e.dead && (e.kind === 'asm' || (e.slot && e.state === 'run')))) return;
+    this.tankers.push({ id: this.nextId++, x: clamp(p.x, -160, 160), y: p.y + 40, z: p.z - LEAD, vx: 0, vz: -this.scroll * 0.1, roll: 0, leaving: 0, done: false, called: true });
+    this.nextCall = this.time + on.rest;
+    this.say('Low on ammo. Tanker coming to you', 'info');
+  }
+
   /** Back to a full load: weapons, cannon, flares and fuel. Broken systems work again and half the hull comes back. */
   private restock() {
     const p = this.player;
     p.stores = { ...this.loadout.stores }; p.rounds = this.jet.gunRounds; p.counters = this.jet.countermeasures; p.fuel = this.jet.fuel;
-    p.burst = 0; p.burstRest = 0;
+    p.burst = 0; p.burstRest = 0; this.nextCall = this.time + (this.mission.onCall?.rest ?? 0);
     const hurt = p.hull < this.jet.hull * 0.99 || Object.values(p.systems).some((v) => v < 0.99);
     p.hull = Math.min(this.jet.hull, p.hull + this.jet.hull * REPAIR); p.systems = { engine: 1, radar: 1, controls: 1 }; p.decoys = this.fx.decoys;
     this.events.push({ type: 'restock' });
@@ -755,7 +933,7 @@ export class World {
       }
       if (sees) sees = this.terrain.lineOfSight(e.x, e.y + (e.air ? 0 : 9), -e.z, p.x, p.y, -p.z);
       e.sees = sees;
-      const acquire = (({ ewr: 1.6, samr: this.alert ? 1.5 : 2.6, corvette: 3.0, zsu: 0.9, boat: 1.3, flanker: 1.6 } as Record<string, number>)[e.kind] ?? 2) * this.jet.jamming;
+      const acquire = (({ ewr: 1.6, samr: this.alert ? 1.5 : 2.6, corvette: 3.0, zsu: 0.9, boat: 1.3, flanker: 1.6 } as Record<string, number>)[e.kind] ?? 2) * this.jet.jamming * (this.mission.quick ?? 1);
       const was = e.track;
       e.track = clamp(e.track + (sees ? dt / acquire : -dt / 1.1), 0, 1);
       if (e.track > 0.02) threat = Math.max(threat, 1);
@@ -767,7 +945,7 @@ export class World {
     }
     this.exposed = this.entities.some((e) => !e.dead && (e.kind === 'samr' || e.kind === 'corvette') && e.track >= 1) ? 4 : Math.max(0, this.exposed - dt);
     if (anyTrack && this.phase === 'flying') this.tally.tracked += dt;
-    if (this.missiles.some((m) => !m.own && m.lock)) threat = 3;
+    if (this.missiles.some((m) => !m.own && !m.other && m.lock)) threat = 3;
     this.threat = threat;
   }
 
@@ -787,13 +965,14 @@ export class World {
         const g = this.terrain.surface(e.x, -e.z);
         if (e.y > g + 1) {
           e.vy -= 42 * dt; e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt; e.roll += dt * 3.1; e.pitch = damp(e.pitch, -0.9, 0.8, dt);
-          if (e.y <= g + 1) { e.y = g + 1; this.boom(e.x, e.y, e.z, e.slot ? 3 : 1.5); e.vx = e.vz = 0; }
+          if (e.y <= g + 1) { e.y = g + 1; this.boom(e.x, e.y, e.z, e.kind === 'shahed' ? 1 : e.slot ? 3 : 1.5); e.vx = e.vz = 0; }
         }
       }
       return;
     }
     e.cool -= dt; e.timer += dt;
     if (e.kind === 'carrier' || e.kind === 'destroyer') { e.vx = Math.sin(e.heading) * 11; e.vz = -Math.cos(e.heading) * 11; e.x += e.vx * dt; e.z += e.vz * dt; return; }
+    if (e.kind === 'b52') { this.stepBuff(e, dt); return; }
     if (e.friend) { this.stepFriend(e); return; }
     if (e.raider) { this.stepRaider(e, dt); return; }
     switch (e.kind) {
@@ -803,8 +982,9 @@ export class World {
       case 'manpad': this.stepManpad(e, dt); break;
       case 'flanker': this.stepFighter(e, dt); break;
       case 'hind': this.stepHeli(e, dt); break;
-      case 'backfire': case 'bear': this.stepBomber(e, dt); break;
+      case 'fullback': case 'backfire': case 'bear': case 'blackjack': if (e.hunts) this.stepFighter(e, dt); else this.stepBomber(e, dt); break;
       case 'asm': this.stepAsm(e, dt); break;
+      case 'shahed': this.stepDrone(e, dt); break;
     }
     if (e.kind === 'boat' || e.kind === 'corvette') {
       this.stepShip(e, dt);
@@ -891,9 +1071,86 @@ export class World {
   /** A round fired along the ground. It lands on or near its target. */
   private groundShot(e: Entity, foe: Entity, speed: number, damage: number, heavy: boolean) {
     const o = { x: e.x, y: e.y + (e.air ? -2 : 3.6), z: e.z }, miss = this.rng() < 0.3 ? 9 : 2.2;
-    const tx = foe.x + (this.rng() - 0.5) * miss * 2, ty = foe.y + 2.4, tz = foe.z + (this.rng() - 0.5) * miss * 2, d = Math.hypot(tx - o.x, ty - o.y, tz - o.z) || 1;
+    const tx = foe.x + (this.rng() - 0.5) * miss * 2, ty = foe.y + 2.4, tz = foe.z + (this.rng() - 0.5) * miss * 2 + (foe.air && foe.friend ? foe.vz * 0.19 : 0), d = Math.hypot(tx - o.x, ty - o.y, tz - o.z) || 1;
     this.bullets.push({ ...o, vx: ((tx - o.x) / d) * speed, vy: ((ty - o.y) / d) * speed, vz: ((tz - o.z) / d) * speed, life: d / speed, own: foe.raider, damage: miss > 5 ? damage * 0.3 : damage, heavy, at: foe.id });
     this.events.push({ type: 'gun', own: false, ...o });
+  }
+
+  // ------------------------------------------------------------------ our bombers
+
+  private attacks: NonNullable<MissionDef['attacks']> = [];
+  /** Bombers that have let go of their bombs. */
+  dropped = 0;
+  private buffs() { return this.entities.filter((e) => e.kind === 'b52' && !e.dead && e.state === 'run'); }
+  /** Fighters on the tail of a bomber right now. */
+  stalkers() { let n = 0; for (const e of this.entities) if (e.state === 'stalk' && !e.dead) n++; return n; }
+
+  private sendFighters() {
+    const a = this.attacks[0]; if (!a || this.phase !== 'flying' || this.anchor < a.s || !this.buffs().length) return;
+    this.attacks.shift(); this.wave++; const lead = Math.max(...this.buffs().map((b) => -b.z));
+    a.fighters.forEach((q, i) => {
+      // In from the side, out of the picture, and then round behind a bomber.
+      const e = this.spawnLocal({ kind: 'flanker', x: Math.sign(q.x) * (330 + i * 34), s: lead + 30 + i * 45, alt: q.alt }); e.heading = -Math.sign(q.x) * 0.7; e.vx = -Math.sign(q.x) * 55; e.vz = -this.scroll; e.state = 'stalk'; e.side = Math.sign(q.x); e.y = q.alt; e.cool = 2;
+    });
+    const f = this.interceptors.shift(); if (f) this.spawnLocal({ ...f, s: this.anchor + 1100 });
+    this.say(a.text, 'bad');
+  }
+
+  /** Holds its place ahead of the jet at its own pace: you can run ahead of it, and it catches up again. */
+  private rows = 0;
+  /** Close up for the bombing run: pairs, one behind the other, so the bombs walk along the runway. Whoever is left fills the front first. */
+  private closeUp() {
+    const T = this.mission.train!, all = this.buffs().sort((a, b) => b.slot!.ahead - a.slot!.ahead); this.rows = Math.ceil(all.length / 2); this.say('Bombers are closing up for the run.', 'info');
+    for (let r = 0; r < this.rows; r++) all.slice(r * 2, r * 2 + 2).sort((a, b) => a.x - b.x).forEach((e, i, pair) => { const right = pair.length > 1 ? i > 0 : e.x > 0; Object.assign(e.slot!, { row: r, side: right ? 1 : -1, next: right ? T.right : T.left, ahead: 150 - r * 88 - (right ? 16 : 0) }); });
+  }
+  private stepBuff(e: Entity, dt: number) {
+    if (!this.rows && this.mission.train && this.anchor > this.mission.train.s) this.closeUp();
+    const S = e.slot!, T = this.terrain, s = -e.z, lag = S.ahead + this.anchor - s, cruise = this.jet.cruise, home = e.state !== 'run';
+    // First drop back, then slide in, or they would fly through each other.
+    if (S.next !== undefined && lag < 14 && lag > -14) { S.x = S.next; S.next = undefined; }
+    // Never further behind than this, however long the throttle stays open.
+    const vf = home ? cruise + 12 : lag > 430 ? Math.max(this.scroll, cruise) : cruise + clamp(lag * 0.3, -18, 30), place = home ? S.x + (S.side ?? Math.sign(S.x)) * e.timer * 26 : S.x + Math.sin(this.time * 0.31 + e.seed) * (S.side ? 3 : 7);
+    e.vx = damp(e.vx, clamp((place - e.x) * 0.5, -34, 34), 1.1, dt); e.vz = damp(e.vz, -vf, 0.9, dt); e.x += e.vx * dt; e.z += e.vz * dt;
+    const high = Math.max(T.surface(e.x, s), T.surface(e.x, s + 90), T.surface(e.x, s + 190)) + 36, y0 = e.y; e.y = damp(e.y, Math.max(high, e.alt) + (home ? e.timer * 9 : 0) + Math.sin(this.time * 0.5 + e.seed) * 2, 1.5, dt); e.vy = (e.y - y0) / dt;
+    e.pitch = damp(e.pitch, clamp(e.vy / 110, -0.12, 0.14), 0.8, dt); e.roll = damp(e.roll, clamp(e.vx / 85, -0.45, 0.45), 0.9, dt); e.heading = damp(e.heading, clamp(e.vx / 170, -0.3, 0.3), 0.9, dt);
+    // Chaff and jamming save it from some of the missiles.
+    const m = this.missiles.find((q) => q.other && q.lock && q.target === e.id && dist3(q, e) < 130);
+    if (m && e.cool <= 0 && e.ammo > 0) { e.ammo--; e.cool = 1.4; this.events.push({ type: 'flares', x: e.x, y: e.y, z: e.z, vx: e.vx, vz: e.vz, own: false }); if (this.rng() < 0.4) { m.lock = false; m.decoy = { x: e.x + 30, y: e.y - 34, z: e.z + 40 }; } }
+    // Over the target: a long string of bombs, one after the other.
+    const fall = 2.5, reach = cruise * fall * 0.92, from = this.mission.drop! + ((S.row ?? 0) - Math.max(1, this.rows) / 2) * STICK * GAP;
+    if (home && !e.burst) { if (e.timer > 16) e.gone = true; return; }
+    if (!e.burst && s + reach >= from) { e.burst = STICK; e.aim = 0; if (!this.dropped++) this.say('Bombs away!', 'good'); e.state = 'home'; e.timer = 0; }
+    // Straight on until the last one is gone. They fall left and right in turn, from the bay and the wings.
+    if (e.burst) e.timer = 0;
+    if (e.burst) for (e.aim -= dt; e.aim <= 0 && e.burst > 0; e.aim += GAP / cruise) {
+      e.burst--; const x = e.x + (e.burst % 2 ? 11 : -11) + (this.rng() - 0.5) * 8, z = e.z - reach + (this.rng() - 0.5) * 8, o = { x: e.x, y: e.y - 4, z: e.z };
+      this.bombs.push({ id: this.nextId++, weapon: 'mk82', ...o, from: o, to: { x, y: Math.max(0, T.surface(x, -z)), z }, t: 0, time: fall, vx: 0, vy: 0, vz: -1, done: false, follow: -1 });
+    }
+  }
+
+  /** A fighter behind one of our bombers, working on it with its cannon. Returns false once there is nothing left to hunt, and it comes for you. */
+  private stepStalker(e: Entity, dt: number): boolean {
+    let b = this.entity(e.foe);
+    if (!b || b.dead || b.state !== 'run') { const all = this.buffs(); if (!all.length || e.timer > 40) { e.state = 'extend'; e.timer = 0; e.burst = 0; return false; } b = all[Math.floor(this.rng() * all.length)]; e.foe = b.id; }
+    const inbound = this.missiles.find((m) => m.own && m.lock && m.target === e.id && dist3(m, e) < 210), side = e.side ?? 1, sway = Math.sin(this.time * 0.9 + e.seed);
+    const tx = b.x + side * (inbound ? 95 : 15) + sway * 15, tz = b.z + 58 + (e.seed % 7) * 3, dx = tx - e.x, dz = tz - e.z;
+    e.vx = damp(e.vx, clamp(dx * 0.85, -82, 82), 0.45, dt); e.vz = damp(e.vz, b.vz + clamp(dz * 0.7, -52, 58), 0.4, dt); e.x += e.vx * dt; e.z += e.vz * dt;
+    const y0 = e.y; e.y = damp(e.y, Math.max(this.terrain.surface(e.x, -e.z) + 34, b.y - 3 + sway * 3), 0.9, dt); e.vy = (e.y - y0) / dt; e.pitch = damp(e.pitch, clamp(e.vy / 90, -0.3, 0.3), 0.3, dt);
+    e.heading = damp(e.heading, clamp(Math.atan2(e.vx, -e.vz), -0.9, 0.9), 0.3, dt); e.roll = damp(e.roll, clamp(e.vx / 52, -1.2, 1.2), 0.25, dt);
+    if (inbound && !e.shy && dist3(inbound, e) < 165) { e.shy = true; this.events.push({ type: 'flares', x: e.x, y: e.y, z: e.z, vx: e.vx, vz: e.vz, own: false }); if (this.rng() < 0.18) { inbound.lock = false; inbound.decoy = { x: e.x, y: e.y - 5, z: e.z }; } }
+    else if (!inbound) e.shy = false;
+    if (inbound || Math.abs(dx) > 26 || Math.abs(dz) > 34) { e.burst = 0; return true; }
+    if (e.burst > 0) for (e.aim -= dt; e.aim <= 0 && e.burst > 0; e.aim += 0.075) { e.burst--; this.groundShot(e, b, 430, 2, false); }
+    else if (e.cool <= 0) { e.burst = 7; e.aim = 0; e.cool = 2.3 * (this.mission.quick ?? 1); }
+    return true;
+  }
+
+  /** A missile site that does not have you goes for the bombers. */
+  private siteOnBuffs(e: Entity, dt: number) {
+    const b = this.buffs().sort((x, y) => dist2(x, e) - dist2(y, e))[0], d = b ? dist2(b, e) : 1e9; e.burst = d < 410 ? e.burst + dt : 0;
+    if (!b || e.burst < 3 * (this.mission.quick ?? 1)) return;
+    const from = this.entities.filter((t) => t.kind === 'tel' && t.group === e.group && !t.dead && t.ammo > 0).sort((x, y) => y.ammo - x.ammo)[0]; if (!from) return;
+    from.ammo--; e.burst = -2.2; this.fireAtPlayer(from, { seeker: 'radar', guide: -1, peak: 215, turn: 1.5, burn: 2.6, life: 6, damage: 50 * (0.2 + 0.8 * this.damageScale), up: 1 }, b); this.say('Missile at the bombers!', 'bad', `sam${e.id}`);
   }
 
   /** The convoy shoots back, but can't win this alone. */
@@ -934,6 +1191,7 @@ export class World {
     const key = e.group ?? String(e.id);
     const cool = (this.groupCool.get(key) ?? 0) - dt;
     this.groupCool.set(key, cool);
+    if (this.mission.kind === 'escort' && e.kind === 'samr' && e.track < 1) this.siteOnBuffs(e, dt);
     if (e.track < 1 || cool > 0 || !this.player.alive) return;
     const p = this.player;
     const shooters = e.kind === 'corvette' ? [e]
@@ -941,7 +1199,7 @@ export class World {
     const from = shooters.filter((t) => t.ammo > 0 && dist3(t, p) < 640 && dist3(t, p) > 60).sort((a, b) => b.ammo - a.ammo)[0];
     if (!from) return;
     from.ammo--;
-    this.groupCool.set(key, this.alert ? 3.0 : 3.8);
+    this.groupCool.set(key, (this.alert ? 3.0 : 3.8) * (this.mission.quick ?? 1));
     this.fireAtPlayer(from, { seeker: 'command', guide: e.id, peak: 215, turn: 1.35, burn: 2.6, life: 6.2, damage: 58, up: 1.0 });
   }
 
@@ -954,8 +1212,8 @@ export class World {
     if (e.burst > 0.75) { e.ammo--; e.burst = 0; this.fireAtPlayer(e, { seeker: 'ir', guide: -1, peak: 190, turn: 1.7, burn: 1.1, life: 3.0, damage: 30, up: 0.35 }); }
   }
 
-  private fireAtPlayer(e: Entity, o: { seeker: 'ir' | 'radar' | 'command'; guide: number; peak: number; turn: number; burn: number; life: number; damage: number; up: number }) {
-    const p = this.player;
+  private fireAtPlayer(e: Entity, o: { seeker: 'ir' | 'radar' | 'command'; guide: number; peak: number; turn: number; burn: number; life: number; damage: number; up: number }, at?: Entity) {
+    const p = at ?? this.player;
     const l = dist3(e, p) || 1;
     let dir: V3 = { x: (p.x - e.x) / l, y: (p.y - e.y) / l + o.up, z: (p.z - e.z) / l };
     if (e.kind === 'flanker') dir = { x: Math.sin(e.heading), y: 0, z: -Math.cos(e.heading) };
@@ -963,12 +1221,12 @@ export class World {
     this.missiles.push({
       id: this.nextId++, own: false, weapon: o.seeker, seeker: o.seeker, x: e.x, y: e.y + (e.air ? -2 : 5), z: e.z, dir,
       speed: e.air ? Math.hypot(e.vx, e.vz) + 20 : 45, peak: o.peak, turn: o.turn, burn: o.burn, life: o.life, age: 0, damage: o.damage,
-      fuse: 7, target: PLAYER_ID, guide: o.guide, lock: true, dodge: 0, decoy: null, last: 1e9, done: false,
+      fuse: at ? 11 : 7, target: at?.id ?? PLAYER_ID, other: !!at, guide: o.guide, lock: true, dodge: 0, decoy: null, last: 1e9, done: false,
     });
     // The jammer talks some radar missiles off the jet.
-    if (this.fx.jam && o.seeker !== 'ir' && this.rng() < 0.45) this.missiles[this.missiles.length - 1].jammed = 0.35 + this.rng() * 0.7;
-    this.tally.launches++;
-    this.events.push({ type: 'launch', x: e.x, y: e.y + 3, z: e.z, own: false, seeker: o.seeker }, { type: 'warn', what: 'launch' });
+    if (!at && this.fx.jam && o.seeker !== 'ir' && this.rng() < 0.45) this.missiles[this.missiles.length - 1].jammed = 0.35 + this.rng() * 0.7;
+    this.events.push({ type: 'launch', x: e.x, y: e.y + 3, z: e.z, own: false, seeker: o.seeker }); if (at) return;
+    this.tally.launches++; this.events.push({ type: 'warn', what: 'launch' });
     
   }
 
@@ -1023,7 +1281,16 @@ export class World {
   private knows(e: Entity) {
     if (!this.player.alive) return false;
     // The early-warning radar passes on what it sees for as long as it sees it.
-    return e.track > 0.5 || dist3(e, this.player) < (this.dark && !this.hot() ? 60 : 95) || this.entities.some((q) => q.kind === 'ewr' && !q.dead && q.track >= 1) || this.exposed > 0;
+    return e.track > 0.5 || (e.hunts ?? 0) > this.time || dist3(e, this.player) < (this.dark && !this.hot() ? 60 : 95) || this.entities.some((q) => q.kind === 'ewr' && !q.dead && q.track >= 1) || this.exposed > 0;
+  }
+
+  /** One short burst from the cannon on the way in. It is aimed where you are going, so a change of course beats it. */
+  private headOn(e: Entity, d: number, ahead: number, dt: number) {
+    const p = this.player;
+    if (e.state === 'patrol' || e.state === 'extend') e.guns = 0;
+    if ((e.guns ?? 0) > 0) { e.guns! -= dt; e.shells = (e.shells ?? 0) + dt * 15; while (e.shells >= 1) { e.shells--; this.shootAtPlayer(e, 330, 0.045, 3, 0); } if (e.guns! <= 0) e.guns = -1; return; }
+    if (e.guns || e.state !== 'ingress' || !p.alive || ahead < 80 || d > 265 || Math.abs(e.y - p.y) > 60) return;
+    if (Math.abs(wrapAngle(Math.atan2(p.x - e.x, -(p.z - e.z)) - e.heading)) < 0.22) e.guns = 0.5;
   }
 
   private stepFighter(e: Entity, dt: number) {
@@ -1031,6 +1298,13 @@ export class World {
     const d = dist2(e, p), ahead = p.z - e.z;
     const toPlayer = Math.atan2(p.x - e.x, -(p.z - e.z));
     let want = e.heading, speed = 104, rate = 0.75;
+    if (e.state === 'escort') {
+      const b = this.entity(e.ward!);
+      if (!b || b.dead || b.state !== 'run' || (e.timer > 4 && this.knows(e))) { e.state = 'ingress'; e.timer = 0; }
+      else { e.vx = damp(e.vx, clamp((b.x + e.side! * 62 - e.x) * 0.9, -60, 60), 0.4, dt); e.vz = b.vz + clamp((b.z - 26 - e.z) * 0.8, -40, 40); e.x += e.vx * dt; e.z += e.vz * dt; e.y = damp(e.y, b.y + 10, 0.8, dt); e.heading = damp(e.heading, 0, 0.4, dt); e.roll = damp(e.roll, clamp(e.vx / 70, -0.7, 0.7), 0.3, dt); return; }
+    }
+    if (e.state === 'stalk' && this.stepStalker(e, dt)) return;
+    this.headOn(e, d, ahead, dt);
     const inbound = this.missiles.find((m) => m.own && m.lock && m.target === e.id && dist3(m, e) < 230);
 
     switch (e.state) {
@@ -1049,7 +1323,7 @@ export class World {
           e.ammo--; e.cool = 2.6;
           this.fireAtPlayer(e, { seeker: 'radar', guide: -1, peak: 235, turn: 1.6, burn: 1.7, life: 4.2, damage: 46, up: 0 });
         }
-        if (d < 150 || ahead < 30) { e.state = 'pass'; e.timer = 0; }
+        if ((d < 150 && Math.abs(wrapAngle(toPlayer - e.heading)) > 0.3) || d < 75 || ahead < 30) { e.state = 'pass'; e.timer = 0; }
         break;
       }
       case 'pass':
@@ -1083,7 +1357,7 @@ export class World {
         if (ahead > 720) { e.state = 'patrol'; e.timer = 0; e.ammo = Math.max(e.ammo, 3); }
         break;
     }
-    if (this.mission.kind !== 'defend' && this.anchor > (this.mission.kind === 'strike' ? this.mission.length - 700 : this.fleetDue ? 1e9 : this.finish - 2300) && e.state !== 'ingress') { want = e.x > 0 ? 1.2 : -1.2; }
+    if (this.mission.kind !== 'defend' && this.anchor > (this.mission.kind === 'strike' ? this.mission.length - 700 : this.mission.kind === 'escort' ? this.mission.drop! + 200 : this.fleetDue ? 1e9 : this.finish - 2300) && e.state !== 'ingress') { want = e.x > 0 ? 1.2 : -1.2; }
     if (inbound && e.state !== 'patrol') {
       rate = 1.9;
       const side = e.seed % 2 > 1 ? 1 : -1;
@@ -1126,7 +1400,7 @@ export class World {
       else m.speed -= m.speed * 0.17 * dt;
 
       const tgt: (V3 & { vx: number; vy: number; vz: number }) | null =
-        m.own ? this.entities.find((e) => e.id === m.target && !e.dead) ?? null : p.alive ? p : null;
+        m.own || m.other ? this.entities.find((e) => e.id === m.target && !e.dead) ?? null : p.alive ? p : null;
       if (m.seeker === 'command' && m.lock) {
         const r = this.entity(m.guide);
         // Radar destroyed, or its view blocked by a ridge: the missile is blind.
@@ -1134,7 +1408,7 @@ export class World {
       }
       if (m.jammed && m.lock && m.age > m.jammed) { m.lock = false; m.decoy = { x: m.x + m.dir.x * 300 + (this.rng() - 0.5) * 260, y: m.y + m.dir.y * 300 + 60, z: m.z + m.dir.z * 300 + (this.rng() - 0.5) * 260 }; }
       m.dodge = Math.max(0, m.dodge - dt);
-      if (!m.own && m.lock && p.alive && p.breakFor > 0 && m.dodge <= 0) {
+      if (!m.own && !m.other && m.lock && p.alive && p.breakFor > 0 && m.dodge <= 0) {
         // Turned too early, it follows; too late, it is already there. In between it overshoots.
         const t = this.timeToHit(m);
         if (t < DODGE_EARLY * 1.4) {
@@ -1169,7 +1443,7 @@ export class World {
       if (tgt && m.age > 0.25) {
         const d = segDist(tgt, ox, oy, oz, m);
         const fuse = m.fuse + (m.own ? 2 : 0);
-        if (!m.own && m.lock && p.decoys > 0 && m.seeker !== 'ir' && d < 34) {
+        if (!m.own && !m.other && m.lock && p.decoys > 0 && m.seeker !== 'ir' && d < 34) {
           // It goes for the decoy on its cable instead.
           p.decoys--; m.done = true; this.events.push({ type: 'decoy', x: p.x, y: p.y, z: p.z + 42 }); this.boom(p.x, p.y - 2, p.z + 42, 0.8);
           this.say(`Decoy took the missile. ${p.decoys} left.`, 'good');
@@ -1178,7 +1452,7 @@ export class World {
         if (d < fuse && (m.lock || d < fuse * 0.6)) {
           m.done = true;
           this.boom(m.x, m.y, m.z, 0.8);
-          if (m.own) this.hurt(tgt as Entity, m.damage);
+          if (m.own || m.other) this.hurt(tgt as Entity, m.damage);
           else this.hurtPlayer(m.damage * (1 - 0.45 * (d / fuse)), true);
           continue;
         }
@@ -1201,13 +1475,13 @@ export class World {
       if (k >= 1) {
         b.done = true;
         const w = WEAPONS[b.weapon];
-        this.boom(b.to.x, b.to.y, b.to.z, w.splash! > 25 ? 3 : 1.5);
+        this.boom(b.to.x, b.to.y, b.to.z, w.splash! > 30 ? 3 : w.splash! > 20 ? 1.9 : 1.5);
         for (const e of [...this.entities]) {
           if (e.dead || e.friend || (e.air && e.y - b.to.y > 25)) continue;
           const d = Math.max(0, dist2(e, b.to) - e.def.radius * 0.6);
           if (d < w.splash!) {
             const f = 1 - (d / w.splash!) * 0.75;
-            this.hurt(e, w.damage * f * (e.def.hardened ? (d < 5 ? w.hardened! : 0.12) : 1));
+            this.hurt(e, w.damage * f * (b.weapon === 'mk82' ? 1 : e.def.hardened ? (d < 5 ? w.hardened! : 0.12) : 1), b.weapon === 'mk82');
           }
         }
       }
@@ -1227,7 +1501,7 @@ export class World {
           const e = this.entity(b.at);
           if (b.heavy) this.boom(b.x, b.y, b.z, 0.45); else this.events.push({ type: 'hit', x: b.x, y: b.y, z: b.z, water: false, metal: this.rng() < 0.5 });
           // Training goes easier on the convoy too.
-          if (e) this.hurt(e, b.damage * (e.friend ? 0.2 + 0.8 * this.damageScale : 1), true);
+          if (e) this.hurt(e, b.damage * (e.friend ? (0.2 + 0.8 * this.damageScale) * (this.mission.arcade ? 0.8 : 1) : 1), true);
         } else this.bullets[n++] = b;
         continue;
       }
@@ -1263,27 +1537,32 @@ export class World {
   private hurt(e: Entity, amount: number, ground = false) {
     if (e.dead) return;
     // A bomber under fire calls its escort.
-    if (e.slot) this.exposed = Math.max(this.exposed, 5);
+    if (e.slot && e.kind !== 'shahed') this.exposed = Math.max(this.exposed, 5);
     e.hp -= amount;
     if (e.hp > 0) return;
     if (e.n !== undefined && !e.friend) this.tally.wrecked.push(e.n);
     if (e.friend) {
-      e.dead = true; this.tally.saved--; this.boom(e.x, e.y + 3, e.z, 1.6);
+      e.dead = true; this.tally.saved--; this.boom(e.x, e.y + 3, e.z, e.kind === 'b52' ? 3.4 : 1.6);
+      if (e.kind === 'b52') { this.say(`We lost a B-52. ${this.tally.saved} left.`, 'bad'); return; }
       this.say(this.tally.saved ? `Convoy vehicle lost. ${this.tally.saved} left.` : 'The last vehicle is gone.', 'bad'); return;
     }
-    // What the convoy finishes off itself earns nothing.
+    // What the convoy or the bombers finish off themselves earns nothing.
     if (ground) { e.dead = true; e.track = 0; e.sees = false; this.boom(e.x, e.y + 3, e.z, 1.4); return; }
     if (this.threat === 0 && this.player.sigma < 0.1) this.tally.unseen += e.def.rewardK;
     e.dead = true; e.track = 0; e.sees = false;
     if (e.air) { e.vy = 0; e.pitch = 0; }
     this.tally.kills[e.kind] = (this.tally.kills[e.kind] ?? 0) + 1;
-    this.events.push({ type: 'kill', id: e.id, kind: e.kind });
-    this.boom(e.x, e.y + (e.air ? 0 : 3), e.z, ({ fuel: 2.6, shelter: 3.4, bunker: 3.4, backfire: 2.7, bear: 2.9, asm: 1.2, corvette: 3, ewr: 1.8, tel: 2, samr: 1.7, truck: 1.1, manpad: 0.5 } as Record<string, number>)[e.kind] ?? 1.5);
+    const t = this.tally; let won = 0;
+    if (this.mission.arcade) { t.chain++; t.chainFor = CHAIN; t.longest = Math.max(t.longest, t.chain); won = points(e.def.rewardK) * times(t.chain); t.score += won; }
+    this.events.push({ type: 'kill', id: e.id, kind: e.kind, points: won });
+    this.boom(e.x, e.y + (e.air ? 0 : 3), e.z, ({ fuel: 2.6, shelter: 3.4, bunker: 3.4, fullback: 2.0, backfire: 2.7, bear: 2.9, blackjack: 3.8, asm: 1.2, shahed: 1.4, corvette: 3, ewr: 1.8, tel: 2, samr: 1.7, truck: 1.1, manpad: 0.5 } as Record<string, number>)[e.kind] ?? 1.5);
     // Fuel and missiles go up a moment later and take what is beside them along.
     if (e.kind === 'fuel') for (const o of this.entities) { const d = dist2(o, e); if (!o.dead && o !== e && !o.air && !o.friend && !o.def.hardened && d < 62) this.fuses.push({ t: this.time + 0.12 + d / 95, id: o.id, amount: 130 * (1 - d / 90) }); }
+    // A drone is a flying bomb, and often takes the one beside it along.
+    else if (e.kind === 'shahed') { for (const o of this.entities) if (o.kind === 'shahed' && !o.dead && o !== e && dist3(o, e) < 32 && this.rng() < 0.35) this.fuses.push({ t: this.time + 0.12 + this.rng() * 0.15, id: o.id, amount: 40 }); }
     else if (e.kind === 'tel' || e.kind === 'tank') this.fuses.push({ t: this.time + 0.35 + this.rng() * 0.7, id: e.id, amount: 0 });
     if (e.primary) {
-      this.tally.primaries++;
+      this.tally.primaries++; if (e.def.hardened) this.hard--;
       const left = this.tally.primariesTotal - this.tally.primaries;
       this.say(left || this.mission.raids ? `${this.mission.goal.one} ${left} to go.` : this.mission.goal.all, 'good');
     } else if (e.kind === 'samr' || e.kind === 'corvette') this.say('Fire-control radar destroyed. Its missiles are blind.', 'good');
@@ -1331,7 +1610,7 @@ export class World {
 
   private cleanUp() {
     const back = this.anchor - 360;
-    this.entities = this.entities.filter((e) => !e.gone && ((e.kind === 'carrier' && -e.z > back - 160) || (this.mission.kind === 'defend' && (e.kind !== 'flanker' || !e.dead) && (e.friend || e.deadFor < 90 || e.deadFor > 1e5)) || -e.z > back || (e.kind === 'flanker' && !e.dead && -e.z > back - 260)));
+    this.entities = this.entities.filter((e) => !e.gone && ((e.kind === 'b52' && !e.dead) || (e.kind === 'carrier' && -e.z > back - 160) || (this.mission.kind === 'defend' && (e.kind !== 'flanker' || !e.dead) && (e.friend || e.deadFor < 90 || e.deadFor > 1e5)) || -e.z > back || (e.kind === 'flanker' && !e.dead && -e.z > back - 260)));
   }
 }
 
@@ -1342,24 +1621,25 @@ function segDist(c: V3, ax: number, ay: number, az: number, b: V3) {
   return Math.hypot(ax + dx * t - c.x, ay + dy * t - c.y, az + dz * t - c.z);
 }
 
-/** Money for a finished mission, in thousands of dollars. */
+/** What a flight earns in the campaign, and what it cost Uncle Sam, who pays for that himself. In thousands of dollars. */
 export interface BillLine { label: string; k: number }
-export function settle(w: World): { earned: BillLine[]; spent: BillLine[]; net: number } {
+export function settle(w: World): { earned: BillLine[]; spent: BillLine[]; gain: number; cost: number } {
   const earned: BillLine[] = [], spent: BillLine[] = [], t = w.tally;
   if (w.phase === 'success') earned.push({ label: 'Mission complete', k: w.mission.bonusK });
-  if (t.convoy && t.saved && w.phase === 'success') earned.push(w.mission.kind === 'intercept' ? { label: t.saved === t.convoy ? 'Fleet untouched' : `Hits the fleet was spared × ${t.saved}`, k: 500 * t.saved } : { label: `Convoy vehicles saved × ${t.saved}`, k: 500 * t.saved });
+  if (t.convoy && t.saved && w.phase === 'success') earned.push(w.mission.kind === 'intercept' ? { label: t.saved === t.convoy ? 'Fleet untouched' : `Hits the fleet was spared × ${t.saved}`, k: 500 * t.saved } : { label: `${w.mission.kind === 'escort' ? 'B-52s that made it' : 'Convoy vehicles saved'} × ${t.saved}`, k: (w.mission.kind === 'escort' ? 800 : 500) * t.saved });
+  if (t.wire) earned.push({ label: `Carrier landing, wire ${t.wire}`, k: t.wire === 3 ? 1200 : 900 });
   if (w.phase === 'success' && w.mission.kind === 'strike' && t.tracked < 10) earned.push({ label: 'Barely seen: under 10 s on radar', k: 1500 });
   for (const [kind, n] of Object.entries(t.kills) as [EnemyKind, number][]) {
     const d = ENEMIES[kind];
-    earned.push({ label: n > 1 ? `${d.name} × ${n}` : d.name, k: d.rewardK * n });
+    earned.push({ label: n > 1 ? `${d.name} × ${n}` : d.name, k: d.rewardK * n * (w.mission.pay ?? 1) });
   }
-  if (t.unseen) earned.push({ label: 'Unseen bonus: they never knew', k: Math.round(t.unseen * 0.5) });
+  if (t.unseen) earned.push({ label: 'Unseen bonus: they never knew', k: Math.round(t.unseen * 0.5 * (w.mission.pay ?? 1)) });
   earned.sort((a, b) => b.k - a.k);
   for (const [id, n] of Object.entries(t.used)) spent.push({ label: `${WEAPONS[id].name} × ${n}`, k: WEAPONS[id].costK * n });
   if (t.rounds) spent.push({ label: `Cannon rounds × ${t.rounds}`, k: Math.round(WEAPONS[w.jet.gun].costK * t.rounds) });
   spent.push({ label: 'Fuel and flight hours', k: Math.round(60 + (w.jet.fuel - w.player.fuel) * 1.2) });
-  if (w.phase === 'down') spent.push({ label: 'Airframe lost', k: 8000 });
+  if (w.phase === 'down') spent.push({ label: `One ${w.jet.name}`, k: w.jet.costK });
   else if (t.damageTaken > 1) spent.push({ label: 'Repairs', k: Math.round(t.damageTaken * 34) });
-  const net = earned.reduce((a, b) => a + b.k, 0) - spent.reduce((a, b) => a + b.k, 0);
-  return { earned, spent, net };
+  spent.sort((a, b) => b.k - a.k); const sum = (l: BillLine[]) => l.reduce((a, b) => a + b.k, 0);
+  return { earned, spent, gain: sum(earned), cost: sum(spent) };
 }

@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { box, canvasTexture, cyl, loft, merge, outward, weather, type UvFrame } from './kit.ts';
-import { makePlayerJet } from './jets.ts';
+import { makeParkedHornet } from './jets.ts';
 import type { UnitModel } from './enemies.ts';
+import { SHIP_LENGTH as L, landing } from '../../sim/deck.ts';
 
 const cache = new Map<string, any>();
 const once = <T>(k: string, f: () => T): T => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k) as T; };
@@ -14,18 +15,17 @@ const pole = (r: number, h: number, x: number, y: number, z: number) => { const 
 
 /** Outline of the flight deck in metres: x to starboard, z back from the bow. The left side carries the angled deck. */
 const DECK: [number, number][] = [[-13, 0], [13, 0], [21, 14], [22, 60], [33, 84], [37, 100], [37, 232], [30, 250], [29, 318], [20, 332], [-20, 332], [-29, 326], [-33, 250], [-41, 210], [-41, 132], [-33, 104], [-21, 74], [-20, 20]];
-const L = 332;
 
 function deckTexture() {
   return canvasTexture(1024, 2048, (c) => {
     const X = (x: number) => 512 + x * 11.6, Z = (z: number) => 24 + z * 6; c.fillStyle = '#3d4144'; c.fillRect(0, 0, 1024, 2048); weather(c, 1024, 2048, 3, 19);
     const line = (p: number[][], w: number, col: string, dash: number[] = []) => { c.strokeStyle = col; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); p.forEach(([x, z], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z)))); c.stroke(); c.setLineDash([]); };
     // Rubber on the landing area, then its edges and centre line, nine degrees to port.
-    const at = (a: number, s: number): number[] => { const h = 0.157; return [8 - Math.sin(h) * a + Math.cos(h) * s, 322 - Math.cos(h) * a - Math.sin(h) * s]; };
+    const at = landing;
     line([at(30, 0), at(130, 0)], 100, 'rgba(18,18,18,0.35)'); for (const s of [-13, 13]) line([at(4, s), at(232, s)], 7, 'rgba(228,228,220,0.9)'); line([at(6, 0), at(236, 0)], 6, 'rgba(222,190,70,0.9)', [34, 22]); line([at(4, -13), at(4, 13)], 7, 'rgba(228,228,220,0.9)');
     for (const a of [42, 54, 66, 78]) line([at(a, -15), at(a, 15)], 3, 'rgba(12,12,12,0.9)');
     // Four catapults with their blast deflectors.
-    for (const [x0, z0, x1, z1] of [[9, 96, 7, 6], [-6, 96, -7, 6], [-24, 208, -33, 116], [-14, 214, -26, 118]]) { line([[x0, z0], [x1, z1]], 9, 'rgba(20,21,22,0.95)'); line([[x0, z0], [x1, z1]], 2.4, 'rgba(150,154,156,0.9)'); line([[x0 - 6, z0 + 6], [x0 + 6, z0 + 6]], 12, 'rgba(94,98,100,0.95)'); }
+    for (const [x0, z0, x1, z1] of [[9, 96, 7, 6], [-6, 96, -7, 6], [-24, 208, -33, 116], [-14, 214, -26, 118]]) { line([[x0, z0], [x1, z1]], 9, 'rgba(20,21,22,0.95)'); line([[x0, z0], [x1, z1]], 2.4, 'rgba(150,154,156,0.9)'); line([[x0 - 6, z0 + 23], [x0 + 6, z0 + 23]], 12, 'rgba(94,98,100,0.95)'); }
     // Four lifts.
     c.strokeStyle = 'rgba(200,204,200,0.65)'; c.lineWidth = 3; for (const [x, z] of [[22, 92], [22, 128], [22, 246], [-40, 246]]) c.strokeRect(X(x), Z(z), 15 * 11.6, 24 * 6);
     line([[17, 100], [17, 250]], 4, 'rgba(180,60,50,0.8)', [16, 12]);
@@ -43,13 +43,15 @@ export function makeCarrier(): UnitModel {
     const island = [box(8.6, 10, 30, 32, 24, 186), box(9.6, 4.4, 24, 32, 31, 184), box(8.2, 3.6, 17, 32, 35, 182), box(5.4, 3, 9, 32.4, 38, 181), pole(1.4, 17, 32.5, 38, 184), pole(0.9, 13, 32, 24, 206), box(9.5, 0.4, 0.5, 32.5, 49, 184), box(6.2, 0.4, 0.5, 32.5, 52, 184), box(5.4, 3.6, 0.7, 32.2, 38, 206)];
     const dome = new THREE.SphereGeometry(2.1, 16, 12); dome.translate(32.5, 43, 189.5);
     const glassy = [box(9.9, 1.3, 24.2, 32, 32.1, 184), box(8.5, 1.1, 17.2, 32, 35.6, 182)], sponson = [box(5, 3.2, 22, -30, 14, 292), box(5, 3.2, 20, 27, 14, 300), box(4, 3, 20, 20, 14.2, 46), box(4, 3, 18, -20, 14.2, 50)];
-    const lights: THREE.BufferGeometry[] = []; const h = 0.157; for (let a = 4; a < 236; a += 15) for (const s of [-14, 14]) lights.push(box(0.55, 0.3, 0.55, 8 - Math.sin(h) * a + Math.cos(h) * s, 19.3, 322 - Math.cos(h) * a - Math.sin(h) * s));
+    const lights: THREE.BufferGeometry[] = []; for (let a = 4; a < 236; a += 15) for (const s of a < 196 ? [-14, 14] : [14]) { const [x, z] = landing(a, s); lights.push(box(0.55, 0.3, 0.55, x, 19.3, z)); }
     for (let i = 0; i < 9; i++) lights.push(box(0.12, 0.6, 1.0, 27.55, 24 + (i % 3) * 2.6, 176 + i * 2.6));
-    return { h: merge([hull, slab, ...island, dome, ...sponson], L / 2), d: merge(glassy, L / 2), t: merge([top], L / 2), l: merge(lights, L / 2), m: std({ map: deckTexture(), roughness: 0.93 }) };
+    return { h: merge([hull, slab, ...island, dome, ...sponson], L / 2), d: merge(glassy, L / 2), t: merge([top], L / 2), l: merge(lights, L / 2), j: (() => { const b = box(11, 0.35, 5.2, 0, 0, 0); b.rotateX(0.95); b.translate(-6, 21.1, 119); return merge([b], L / 2); })(), m: std({ map: deckTexture(), roughness: 0.93 }) };
   });
   const root = assemble([[g.h, grey()], [g.d, dark()], [g.t, g.m]]), l = new THREE.Mesh(g.l, lamp()); root.add(l);
+  // The plate that stands up behind a jet on the catapult.
+  const shield = new THREE.Mesh(g.j, grey()); shield.name = 'shield'; shield.castShadow = true; shield.visible = false; root.add(shield);
   // Jets parked along the bow and behind the island, noses toward the middle.
-  for (const [x, z, r] of [[16, 22, 2.5], [17, 38, 2.5], [17.5, 54, 2.5], [30, 262, 2.1], [29, 280, 2.1], [27, 298, 2.1], [-33, 262, -2.4], [-31, 280, -2.4]]) { const j = makePlayerJet('f35a', 'strike').root; j.position.set(x, 20.7, z - L / 2); j.rotation.y = r; root.add(j); }
+  for (const [x, z, r] of [[16, 22, 2.5], [17, 38, 2.5], [17.5, 54, 2.5], [30, 262, 2.1], [29, 280, 2.1], [27, 298, 2.1], [-33, 262, -2.4], [-31, 280, -2.4]]) { const j = makeParkedHornet(); j.position.set(x, 19.06 + 2.3 * 1.3, z - L / 2); j.scale.setScalar(1.3); j.rotation.y = r; root.add(j); }
   return { root };
 }
 

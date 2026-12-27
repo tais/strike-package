@@ -1,0 +1,118 @@
+{
+  "id": "b52-escort",
+  "name": "B-52 escort",
+  "kind": "escort",
+  "look": "dawn", "setting": "Early morning, coast to airfield",
+  "goal": {"hud": "BOMBERS", "one": "", "all": "", "missed": "Too few bombers got through", "won": "The airfield is flattened", "tip": "Shoot down whatever is behind the bombers first. Use full throttle to get ahead of them and take out missile sites early."},
+  "placed": "route",
+  "suits": "Any jet with missiles for aircraft and a few weapons for the missile sites. The F-15EX and F/A-18E carry plenty of both.",
+  "mix": "even",
+  "length": 14900,
+  "seed": 83,
+  "bonusK": 2600,
+  "pay": 0.5,
+  "briefing": "Four B-52s are on their way to Severin airfield, the home of their fighters. Fly with them, shoot down the Su-35s that get behind them and take out the missile sites on the way. At least two bombers have to reach the airfield.",
+  "bombers": [{"x": -26, "ahead": 134, "alt": 64}, {"x": 46, "ahead": 148, "alt": 68}, {"x": -106, "ahead": 114, "alt": 66}, {"x": 126, "ahead": 122, "alt": 62}],
+  "need": 2,
+  "drop": 13600,
+  "train": {"s": 11700, "left": 4, "right": 60},
+  "attacks": [
+    {"s": 700, "text": "Two Su-35s behind the bombers!", "fighters": [{"x": -1, "alt": 76}, {"x": 1, "alt": 70}]},
+    {"s": 3500, "text": "Two more, from the right.", "fighters": [{"x": 1, "alt": 78}, {"x": 1, "alt": 66}]},
+    {"s": 6000, "text": "Fighters from both sides!", "fighters": [{"x": -1, "alt": 78}, {"x": 1, "alt": 70}, {"x": -1, "alt": 64}]},
+    {"s": 8700, "text": "Three from the left.", "fighters": [{"x": -1, "alt": 78}, {"x": -1, "alt": 70}, {"x": -1, "alt": 84}]},
+    {"s": 11000, "text": "Last chance for them: four fighters!", "fighters": [{"x": -1, "alt": 78}, {"x": 1, "alt": 70}, {"x": -1, "alt": 64}, {"x": 1, "alt": 82}]}
+  ],
+  "route": {
+    "turns": [
+      {"s": 2300, "angle": 30, "r": 1500},
+      {"s": 7000, "angle": -44, "r": 1500},
+      {"s": 10900, "angle": 24, "r": 1500}
+    ]
+  },
+  "terrain": {
+    "kind": "coast",
+    "coast": 1700,
+    "hills": 6100,
+    "basin": 9700,
+    "end": 16400,
+    "islands": [
+      {"x": 240, "s": 520, "r": 80},
+      {"x": -260, "s": 1050, "r": 70}
+    ]
+  },
+  "labels": [
+    {"text": "Coast", "x": -420, "s": 1650},
+    {"text": "Hills", "x": -520, "s": 7900},
+    {"text": "Airfield", "x": 40, "s": 13600, "target": true}
+  ],
+  "spawns": [
+    {"kind": "boat", "x": -120, "s": 1050},
+    {"kind": "zsu", "x": 55, "s": 1980},
+    {"kind": "truck", "x": -40, "s": 2360, "moving": true},
+    {"kind": "truck", "x": -40, "s": 2395, "moving": true},
+    {"kind": "samr", "x": 105, "s": 3050, "group": "alpha"},
+    {"kind": "tel", "x": 74, "s": 3025, "group": "alpha"},
+    {"kind": "tel", "x": 138, "s": 3032, "group": "alpha"},
+    {"kind": "fuel", "x": -150, "s": 3420},
+    {"kind": "fuel", "x": -128, "s": 3436},
+    {"kind": "samr", "x": -125, "s": 5250, "group": "bravo"},
+    {"kind": "tel", "x": -156, "s": 5226, "group": "bravo"},
+    {"kind": "tel", "x": -92, "s": 5234, "group": "bravo"},
+    {"kind": "manpad", "x": 60, "s": 5700},
+    {"kind": "truck", "x": 128, "s": 7700, "moving": true},
+    {"kind": "truck", "x": 128, "s": 7735, "moving": true},
+    {"kind": "zsu", "x": -128, "s": 8300},
+    {"kind": "samr", "x": 130, "s": 10250, "group": "charlie"},
+    {"kind": "tel", "x": 100, "s": 10226, "group": "charlie"},
+    {"kind": "tel", "x": 164, "s": 10234, "group": "charlie"},
+    {"kind": "samr", "x": -150, "s": 12500, "group": "delta"},
+    {"kind": "tel", "x": -182, "s": 12476, "group": "delta"},
+    {"kind": "tel", "x": -118, "s": 12484, "group": "delta"},
+    {"kind": "zsu", "x": 130, "s": 12950},
+    {"kind": "parked", "x": 0, "s": 13430},
+    {"kind": "parked", "x": 0, "s": 13475},
+    {"kind": "parked", "x": 0, "s": 13520},
+    {"kind": "parked", "x": 0, "s": 13565},
+    {"kind": "parked", "x": 0, "s": 13610},
+    {"kind": "parked", "x": 0, "s": 13655},
+    {"kind": "parked", "x": 0, "s": 13700},
+    {"kind": "parked", "x": 0, "s": 13745},
+    {"kind": "shelter", "x": 88, "s": 13600},
+    {"kind": "shelter", "x": 88, "s": 13690},
+    {"kind": "shelter", "x": 88, "s": 13780},
+    {"kind": "fuel", "x": 86, "s": 13420},
+    {"kind": "fuel", "x": 86, "s": 13452},
+    {"kind": "fuel", "x": 86, "s": 13484},
+    {"kind": "fuel", "x": 110, "s": 13436},
+    {"kind": "fuel", "x": 110, "s": 13468},
+    {"kind": "truck", "x": -76, "s": 13640},
+    {"kind": "truck", "x": -84, "s": 13668}
+  ],
+  "scramble": [],
+  "interceptors": [
+    {"kind": "flanker", "x": -70, "s": 0, "alt": 100},
+    {"kind": "flanker", "x": 80, "s": 0, "alt": 105},
+    {"kind": "flanker", "x": 60, "s": 0, "alt": 100},
+    {"kind": "flanker", "x": -80, "s": 0, "alt": 110}
+  ],
+  "tankers": [
+    {"x": -60, "s": 2700, "y": 118},
+    {"x": 70, "s": 5100, "y": 118},
+    {"x": -50, "s": 7800, "y": 130},
+    {"x": 60, "s": 10300, "y": 124}
+  ],
+  "airfield": {"x": 44, "from": 13330, "to": 13880},
+  "roads": [
+    [[-40, 1800], [-40, 2700], [10, 3600], [60, 4700], [120, 5900], [130, 7600], [130, 9600], [40, 10900], [-60, 12000], [-86, 13300], [-90, 13900], [-40, 14900]],
+    [[-560, 2500], [-40, 2560], [560, 2440]],
+    [[-560, 11600], [-30, 11640], [560, 11500]]
+  ],
+  "towns": [
+    {"x": 190, "s": 2350, "r": 85, "n": 40},
+    {"x": -220, "s": 2620, "r": 75, "n": 32},
+    {"x": 210, "s": 4500, "r": 70, "n": 26},
+    {"x": 230, "s": 11650, "r": 90, "n": 40},
+    {"x": -260, "s": 11450, "r": 70, "n": 26}
+  ]
+}

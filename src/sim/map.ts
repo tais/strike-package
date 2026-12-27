@@ -11,7 +11,7 @@ export interface MissionMap {
   place(x: number, s: number): Spot;
 }
 
-const PADS: Partial<Record<EnemyKind, number>> = { samr: 20, tel: 14, ewr: 18, shelter: 26, bunker: 30, zsu: 9, fuel: 13, parked: 18 };
+export const PADS: Partial<Record<EnemyKind, number>> = { samr: 20, tel: 14, ewr: 18, shelter: 26, bunker: 30, zsu: 9, fuel: 13, parked: 18 };
 const maps = new Map<string, MissionMap>();
 
 export function missionMap(m: MissionDef): MissionMap {

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { both, box, canvasTexture, cyl, loft, merge, outward, surface, tube, weather, type SurfaceDef, type UvFrame } from './kit.ts';
+import { both, box, canvasTexture, cyl, loft, merge, numbers, outward, surface, tube, weather, type SurfaceDef, type UvFrame } from './kit.ts';
 
 type Mats = Record<string, THREE.Material>;
 const cache = new Map<string, any>();
@@ -51,8 +51,8 @@ const SF: UvFrame = { length: 21.9, halfWidth: 7.8 }, SC = 12;
 function flankerParts() {
   return once('flanker', () => {
     const body = loft([
-      { X: 0, w: 0.02, y: -0.55, top: 0.02, bot: 0.02 }, { X: 0.8, w: 0.34, y: -0.5, top: 0.32, bot: 0.3 }, { X: 2.2, w: 0.66, y: -0.35, top: 0.62, bot: 0.58 },
-      { X: 3.8, w: 0.8, y: -0.15, top: 0.72, bot: 0.76 }, { X: 5.6, w: 0.88, y: 0.02, top: 0.78, bot: 0.8 }, { X: 7.6, w: 1.0, y: 0.12, top: 0.86, bot: 0.55, nt: 1.9 },
+      { X: 0, w: 0.02, y: -0.55, top: 0.02, bot: 0.02 }, { X: 0.8, w: 0.38, y: -0.5, top: 0.36, bot: 0.34 }, { X: 2.2, w: 0.72, y: -0.35, top: 0.66, bot: 0.64 },
+      { X: 3.8, w: 0.86, y: -0.15, top: 0.74, bot: 0.78 }, { X: 5.6, w: 0.88, y: 0.02, top: 0.78, bot: 0.8 }, { X: 7.6, w: 1.0, y: 0.12, top: 0.86, bot: 0.55, nt: 1.9 },
       { X: 10, w: 1.3, y: 0.14, top: 0.78, bot: 0.4, nt: 1.8 }, { X: 13, w: 1.4, y: 0.14, top: 0.56, bot: 0.4, nt: 1.8 }, { X: 16.5, w: 1.0, y: 0.12, top: 0.42, bot: 0.4 },
       { X: 18.6, w: 0.42, y: 0.08, top: 0.32, bot: 0.32 }, { X: 21.2, w: 0.2, y: 0.08, top: 0.18, bot: 0.18 }, { X: 21.9, w: 0.04, y: 0.08, top: 0.04, bot: 0.04 },
     ], SF, 32);
@@ -87,6 +87,7 @@ function flankerParts() {
         poly('#5d7282', f([0.02, 0.6, 0.16, 0.46, 0.24, 0.55, 0.15, 0.7, 0.04, 0.72])); poly('#94a5ae', f([0.26, 0.42, 0.36, 0.36, 0.4, 0.56, 0.3, 0.62]));
         poly('#5d7282', f([0.33, 0.62, 0.45, 0.58, 0.46, 0.78, 0.36, 0.8])); poly('#5d7282', f([0.17, 0.84, 0.3, 0.78, 0.28, 0.93]));
       }
+      for (const m of [-1, 1]) for (const [col, r] of [['#e4e6e3', 0.74], ['#b3231f', 0.6]] as const) poly(col, Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * 6.2832, d = i % 2 ? r * 0.4 : r; return [0.5 + (m * 5.1 + Math.sin(a) * d) / 15.6, (12.7 - Math.cos(a) * d) / 21.9]; }).flat());
       poly('#5d7282', [0.45, 0.08, 0.55, 0.1, 0.56, 0.24, 0.44, 0.2]);
       poly('#4a545a', [0.485, 0, 0.515, 0, 0.53, 0.035, 0.47, 0.035]);
       weather(c, 1024, 1024, 1.5, 8);
@@ -97,7 +98,7 @@ function flankerParts() {
     });
     const mat = new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.55, metalness: 0.25 });
     return {
-      skin, fins: merge(both(finG), SC), canopy: merge([outward(canopy, 0, 0.6)], SC), noz: merge(both(noz), SC), duct: merge(both(duct), SC), glow: merge([glow, glow2]), mat,
+      no: numbers(outward(body), SC, ['07', '24', '51', '68'], '#c22a22', 5.9, 0.4, 0.36, 0.3), skin, fins: merge(both(finG), SC), canopy: merge([outward(canopy, 0, 0.6)], SC), noz: merge(both(noz), SC), duct: merge(both(duct), SC), glow: merge([glow, glow2]), mat,
       finMat: new THREE.MeshStandardNodeMaterial({ color: 0x66798a, roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }),
     };
   });
@@ -107,7 +108,7 @@ export const FLANKER_TIP: [number, number, number] = [7.3, 0.05, 14 - SC];
 
 export function makeFlanker(parked = false): UnitModel {
   const p = flankerParts(), m = mats();
-  const parts: [THREE.BufferGeometry, THREE.Material, boolean?][] = [[p.skin, p.mat], [p.fins, p.finMat], [p.canopy, m.glass], [p.noz, m.nozzle], [p.duct, m.dark]];
+  const parts: [THREE.BufferGeometry, THREE.Material, boolean?][] = [[p.skin, p.mat], p.no(), [p.fins, p.finMat], [p.canopy, m.glass], [p.noz, m.nozzle], [p.duct, m.dark]];
   if (!parked) parts.push([p.glow, m.glow, false]);
   const root = assemble(parts);
   if (parked) root.children.forEach((c) => c.position.set(0, 1.9, 0));
@@ -367,16 +368,23 @@ export function makeMunition(kind: string): THREE.Mesh {
     switch (kind) {
       case 'aim120': return merge(dart(3.66, 0.09, 0.2, 0.24));
       case 'aim9x': return merge(dart(3.0, 0.065, 0.1, 0.2));
+      case 'aim54': return merge([tube(0.19, 0.19, 3.3, 0, 0, 0.35, 18), tube(0.01, 0.19, 0.75, 0, 0, -1.67, 18), ...fins(0.27, 0.72, 1.2), ...fins(0.3, 1.78, 0.34)]);
+      case 'aim7': return merge(dart(3.66, 0.1, 0.42, 0.3));
+      case 'gbu12': return merge([tube(0.137, 0.137, 1.9, 0, 0, 0.1, 14), tube(0.06, 0.137, 0.4, 0, 0, -1.05, 14), tube(0.055, 0.055, 0.5, 0, 0, -1.4, 10), ...fins(0.17, -1.22, 0.26), tube(0.137, 0.09, 0.5, 0, 0, 1.3, 14), ...fins(0.4, 1.32, 0.5)]);
       case 'aim9m': return merge(dart(2.87, 0.065, 0.24, 0.26));
       case 'agm88': return merge([...dart(4.17, 0.127, 0.42, 0.26)]);
       case 'agm65': return merge([tube(0.15, 0.15, 2.2, 0, 0, 0.15, 14), (() => { const g = new THREE.SphereGeometry(0.15, 12, 8); g.translate(0, 0, -0.95); return g; })(), ...fins(0.24, 0.85, 0.9)]);
+      case 'agr20': return merge([tube(0.035, 0.035, 1.6, 0, 0, 0.1, 8), tube(0.005, 0.035, 0.22, 0, 0, -0.8, 8), ...fins(0.12, -0.45, 0.12), ...fins(0.1, 0.85, 0.12)]);
       case 'gbu39': return merge([tube(0.09, 0.09, 1.5, 0, 0, 0.1, 10), tube(0.01, 0.09, 0.3, 0, 0, -0.8, 10), box(1.4, 0.02, 0.12, 0, 0.1, 0.05), ...fins(0.18, 0.75, 0.2)]);
+      case 'gbu53': return merge([tube(0.09, 0.09, 1.35, 0, 0, 0.12, 12), (() => { const g = new THREE.SphereGeometry(0.09, 12, 8); g.translate(0, 0, -0.56); return g; })(), box(1.66, 0.02, 0.11, 0, 0.09, -0.05), ...fins(0.17, 0.75, 0.2)]);
+      case 'gbu24': return merge([tube(0.23, 0.23, 2.3, 0, 0, 0.1, 16), tube(0.12, 0.23, 0.5, 0, 0, -1.3, 16), tube(0.09, 0.09, 0.45, 0, 0, -1.75, 12), ...fins(0.3, -1.55, 0.36), tube(0.23, 0.15, 0.6, 0, 0, 1.55, 16), ...fins(0.62, 1.6, 0.6)]);
       case 'gbu31': return merge([tube(0.18, 0.23, 0.8, 0, 0, -1.2, 14), tube(0.23, 0.23, 1.4, 0, 0, -0.1, 14), tube(0.23, 0.14, 1.1, 0, 0, 1.15, 14), tube(0.02, 0.18, 0.35, 0, 0, -1.75, 14), ...fins(0.34, 1.5, 0.45), box(0.75, 0.03, 1.3, 0, 0, 0)]);
+      case 'mk82': return merge([tube(0.13, 0.14, 0.9, 0, 0, -0.1, 12), tube(0.01, 0.13, 0.5, 0, 0, -0.8, 12), tube(0.14, 0.05, 0.6, 0, 0, 0.65, 12), ...fins(0.22, 0.85, 0.3)]);
       case 'decoy': return merge([tube(0.02, 0.08, 0.3, 0, 0, -0.5, 10), tube(0.08, 0.08, 0.7, 0, 0, 0, 10), ...fins(0.2, 0.3, 0.22)]);
       default: return merge(dart(kind === 'command' ? 6 : 3.4, kind === 'command' ? 0.24 : 0.09, 0.25, 0.4));
     }
   });
-  const tone = ({ gbu31: 0x565c4c, agm65: 0x6d7156, gbu39: 0x8f979a } as Record<string, number>)[kind] ?? 0xc4c8c8;
+  const tone = ({ gbu31: 0x565c4c, agm65: 0x6d7156, gbu39: 0x8f979a, gbu53: 0x9aa2a4 } as Record<string, number>)[kind] ?? 0xc4c8c8;
   const mat = once('munmat-' + tone, () => new THREE.MeshStandardNodeMaterial({ color: tone, roughness: 0.5, metalness: 0.2 }));
   const m = new THREE.Mesh(g, mat); m.castShadow = true; return m;
 }

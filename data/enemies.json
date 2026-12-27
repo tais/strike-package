@@ -14,8 +14,12 @@
   "flanker": { "name": "Su-35",               "short": "SU-35","hp": 90,  "radius": 12, "rewardK": 800, "radar": 600, "emits": "air" },
   "hind":    { "name": "Mi-24",               "short": "MI-24","hp": 75,  "radius": 10, "rewardK": 350, "attack": { "speed": 30, "hold": 210, "reload": 4.0, "rounds": 7, "damage": 0.5, "shell": 420 } },
 
-  "backfire":{ "name": "Tu-22M3 bomber",      "short": "TU-22", "hp": 130, "radius": 17, "rewardK": 700, "gunShare": 0.3 },
-  "bear":    { "name": "Tu-95 bomber",        "short": "TU-95", "hp": 200, "radius": 20, "rewardK": 1000, "gunShare": 0.3 },
+  "backfire":{ "name": "Tu-22M3 bomber",      "short": "TU-22", "hp": 130, "radius": 17, "rewardK": 700, "gunShare": 0.3, "tail": true, "flares": 2 },
+  "bear":    { "name": "Tu-95 bomber",        "short": "TU-95", "hp": 200, "radius": 20, "rewardK": 1000, "gunShare": 0.3, "tail": true, "flares": 2 },
+  "fullback":{ "name": "Su-34 strike jet",     "short": "SU-34", "hp": 75,  "radius": 13, "rewardK": 550, "gunShare": 0.6, "jam": 1.8, "flares": 2 },
+  "blackjack":{ "name": "Tu-160 bomber",       "short": "TU-160","hp": 430, "radius": 25, "rewardK": 2500, "gunShare": 0.25, "flares": 2 },
+  "shahed": { "name": "Shahed drone", "short": "SHAHED", "hp": 13, "radius": 7, "rewardK": 50 },
+  "b52": { "name": "B-52H bomber", "short": "B-52", "hp": 170, "radius": 17, "rewardK": 0, "friend": true },
   "asm":     { "name": "Anti-ship missile",   "short": "ASM",   "hp": 14,  "radius": 9,  "rewardK": 600 },
 
   "tank":     { "name": "T-72 tank",          "short": "TANK", "hp": 95,  "radius": 8,  "rewardK": 350, "attack": { "speed": 9, "hold": 235, "reload": 7.5, "rounds": 1, "damage": 8, "shell": 420, "heavy": true } },

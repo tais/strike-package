@@ -6,6 +6,7 @@
   "goal": {"hud": "CONVOY", "one": "", "all": "", "missed": "The convoy was overrun", "won": "The convoy got through", "tip": "Hit whatever has stopped to shoot first: it is marked in amber."},
   "placed": "map",
   "suits": "Made for the A-10C. Bring weapons for vehicles.",
+  "mix": "ground",
   "length": 9334.5448015332,
   "seed": 23,
   "bonusK": 2500,

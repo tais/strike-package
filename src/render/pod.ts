@@ -67,7 +67,7 @@ export class Pod {
     }
     if (!shot || shot.after > 1.5) {
       this.shot = null;
-      const b = w.bombs.find((q) => q.time - q.t > 0.45), m = w.missiles.find((q) => q.own && WEAPONS[q.weapon].kind !== 'aam' && q.age < 0.4);
+      const b = w.bombs.find((q) => q.time - q.t > 0.45 && q.weapon !== 'mk82'), m = w.missiles.find((q) => q.own && WEAPONS[q.weapon].kind !== 'aam' && q.age < 0.4);
       now = b ?? m;
       if (now) {
         let best = 60, e = m && now === m ? w.entity(m.target) : undefined;

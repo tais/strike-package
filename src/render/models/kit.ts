@@ -219,3 +219,29 @@ export function weather(c: CanvasRenderingContext2D, w: number, h: number, amoun
 
 /** Take a model out of the picture for good, so the renderer lets go of what it kept for it. Shared shapes and materials stay. */
 export function release(root: THREE.Object3D) { root.removeFromParent(); root.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as any).dispose(); }); }
+
+const seen = new THREE.Raycaster();
+/** A patch laid over a body on both sides, for a number painted on it: middle at `X` and `y`, `h` high, looking down at it by `tilt`. */
+function patch(body: THREE.BufferGeometry, centre: number, X: number, y: number, h: number, tilt: number, cell: number): THREE.BufferGeometry {
+  const mesh = new THREE.Mesh(body, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [], nu = 8, nv = 5, w = h * 1.4, d = new THREE.Vector3(), o = new THREE.Vector3();
+  for (const s of [-1, 1]) {
+    const base = pos.length / 3; d.set(s * Math.cos(tilt), Math.sin(tilt), 0);
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      // Read from outside: on the left side the nose is to the left, on the right side to the right.
+      const u = i / nu, v = j / nv, up = (v - 0.5) * h; o.set(-s * Math.sin(tilt) * up, y + Math.cos(tilt) * up, X + (u - 0.5) * w * -s).addScaledVector(d, 9);
+      seen.set(o, d.clone().negate()); const hit = seen.intersectObject(mesh)[0], n = hit?.normal ?? d; if (n.dot(d) < 0) n.negate();
+      const p = hit?.point ?? o.addScaledVector(d, -8); pos.push(p.x + n.x * 0.025, p.y + n.y * 0.025, p.z + n.z * 0.025 - centre); nor.push(n.x, n.y, n.z); uv.push((cell + u) / 4, v);
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1; idx.push(a, b, c, b, c + 1, c); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
+/** The two-digit side numbers of Russian aircraft, outlined in white. Four of them, handed out in turn. */
+export function numbers(body: THREE.BufferGeometry, centre: number, list: string[], col: string, X: number, y: number, h: number, tilt = 0.7): () => [THREE.BufferGeometry, THREE.Material, boolean] {
+  const map = canvasTexture(1024, 184, (c) => {
+    c.font = '800 176px "Arial Narrow", "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#e6e8e6'; c.fillStyle = col;
+    list.forEach((s, i) => { c.strokeText(s, 128 + i * 256, 100, 226); c.fillText(s, 128 + i * 256, 100, 226); });
+  });
+  const mat = new THREE.MeshStandardNodeMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), geos = list.map((_, i) => patch(body, centre, X, y, h, tilt, i)); let n = 0;
+  return () => [geos[n++ % geos.length], mat, false];
+}

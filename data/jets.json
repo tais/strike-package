@@ -6,45 +6,71 @@
     "fuel": 100, "burnCruise": 0.25, "burnAfterburner": 1.3,
     "hull": 100, "countermeasures": 12, "gun": "gau22", "gunRounds": 181,
     "jamming": 1.0, "reach": 1.0, "interceptors": 0,
+    "priceK": 60000, "costK": 82000,
     "bayOpen": 0.06, "gunDoor": 0.02,
     "builtIn": ["sniper"], "builtInNote": "Its targeting laser, camera and jammer are built in.",
     "loadouts": [
       { "id": "strike", "name": "Stealth strike", "signature": 0.003, "empty": 0.003, "drag": 0, "tankers": 4,
-        "stores": { "aim120": 2, "gbu31": 2 }, "internal": { "aim120": 2, "gbu31": 2 },
-        "note": "All inside the bays. Few weapons, the most restocks.", 
-        "on": { "convoy": "Hidden, but only two bombs at a time. Lean on the tankers.", "bomber-intercept": "Two missiles at a time, unseen by the escort. Use the gun and the tankers.", "radar-belt": "The quiet way in: slip between the radars and hit only what you came for." } },
+        "mixes": {
+          "air": { "stores": { "aim120": 3, "gbu31": 1 }, "internal": { "aim120": 3, "gbu31": 1 } },
+          "even": { "stores": { "aim120": 2, "gbu31": 2 }, "internal": { "aim120": 2, "gbu31": 2 } },
+          "ground": { "stores": { "aim120": 2, "gbu31": 1, "gbu39": 4 }, "internal": { "aim120": 2, "gbu31": 1, "gbu39": 4 } }
+        },
+        "note": "All inside the bays. Few weapons, the most restocks.",
+        "on": { "convoy": "Hidden, but only a few bombs at a time. Lean on the tankers.", "bomber-intercept": "Few missiles, but the escort never sees you. Use the gun and the tankers.", "radar-belt": "The quiet way in: slip between the radars and hit only what you came for.", "b52-escort": "The sites never see you, so they aim at the bombers. Get ahead and bomb them early." } },
       { "id": "precision", "name": "Small bombs", "signature": 0.003, "empty": 0.003, "drag": 0, "tankers": 3,
-        "stores": { "aim120": 2, "gbu39": 8 }, "internal": { "aim120": 2, "gbu39": 8 },
-        "note": "Still hidden in the bays. Each shelter takes three.", 
-        "on": { "convoy": "Eight bombs in the bays, one for each vehicle.", "bomber-intercept": "Two missiles at a time. The bombs are dead weight out here.", "radar-belt": "Eight small bombs. One is enough for a radar, three for the bunker." } },
+        "mixes": {
+          "air": { "stores": { "aim120": 3, "aim9x": 2, "gbu39": 4 }, "internal": { "aim120": 3, "gbu39": 4 }, "signature": 0.014, "empty": 0.004 },
+          "even": { "stores": { "aim120": 3, "gbu39": 4 }, "internal": { "aim120": 3, "gbu39": 4 } },
+          "ground": { "stores": { "aim120": 2, "gbu39": 8 }, "internal": { "aim120": 2, "gbu39": 8 } }
+        },
+        "note": "Hidden in the bays. Each shelter takes three small bombs.",
+        "on": { "convoy": "One small bomb for each vehicle.", "bomber-intercept": "Small bombs leave the bays free for missiles.", "radar-belt": "One small bomb is enough for a radar, three for the bunker.", "b52-escort": "One small bomb for each radar, and missiles for the fighters." } },
       { "id": "beast", "name": "Beast mode", "signature": 0.5, "empty": 0.12, "drag": 0.28, "tankers": 1,
-        "stores": { "aim120": 2, "aim9x": 2, "gbu31": 6 }, "internal": { "aim120": 2, "gbu31": 2 },
-        "note": "Bays and wings full. Every radar sees you.", 
-        "on": { "convoy": "Six big bombs that clear whole groups. Little radar here to see you.", "bomber-intercept": "Four missiles, but no longer hidden from the escort.", "radar-belt": "Six big bombs, but every radar in the belt will see you coming." } }
+        "mixes": {
+          "air": { "stores": { "aim120": 10, "aim9x": 2, "gbu31": 2 }, "internal": { "aim120": 2, "gbu31": 2 } },
+          "even": { "stores": { "aim120": 6, "aim9x": 2, "gbu31": 4 }, "internal": { "aim120": 2, "gbu31": 2 } },
+          "ground": { "stores": { "aim120": 2, "aim9x": 2, "gbu31": 6 }, "internal": { "aim120": 2, "gbu31": 2 } }
+        },
+        "note": "Bays and wings full. Every radar sees you.",
+        "on": { "convoy": "Big bombs that clear whole groups. Little radar here to see you.", "bomber-intercept": "Plenty of missiles, but no longer hidden from the escort.", "radar-belt": "Plenty of bombs, but every radar in the belt will see you coming.", "b52-escort": "Enough of everything, and the sites shoot at you instead of the bombers." } }
     ]
   },
-  "f16c": {
-    "name": "F-16C", "role": "Radar hunter", "style": "The nimblest. Its HARM missiles home in on enemy radars from far away.",
+  "f16v": {
+    "name": "F-16V", "role": "Radar hunter", "style": "The nimblest, in its newest version. Its HARM missiles home in on enemy radars from far away.",
     "lengthM": 15.06, "spanM": 9.96, "engines": 1, "afterburning": true,
     "cruise": 92, "afterburner": 158, "lateral": 122, "forward": 70, "climb": 88, "response": 0.14,
     "fuel": 100, "burnCruise": 0.27, "burnAfterburner": 1.5,
     "hull": 90, "countermeasures": 15, "gun": "m61", "gunRounds": 511,
-    "jamming": 1.45, "reach": 1.0, "interceptors": 1,
+    "jamming": 1.45, "reach": 1.15, "interceptors": 1,
+    "priceK": 0, "costK": 64000,
     "bayOpen": 0, "gunDoor": 0,
-    "builtIn": [], "builtInNote": "",
+    "builtIn": ["tanks"], "builtInNote": "Its extra fuel tanks are built in.",
     "loadouts": [
       { "id": "weasel", "name": "Radar hunter", "signature": 0.24, "empty": 0.12, "drag": 0.05, "tankers": 4,
-        "stores": { "aim120": 2, "agm88": 2, "gbu31": 2 }, "internal": {},
-        "note": "Blind the missile sites, then hit the shelters.", 
-        "on": { "convoy": "HARMs only find radars. Two big bombs do the rest.", "bomber-intercept": "Two missiles, then the gun. The HARMs are for the corvette.", "radar-belt": "What it was built for: two HARMs for the radars, two bombs for the bunker." } },
+        "mixes": {
+          "air": { "stores": { "aim120": 4, "agm88": 1, "gbu31": 1 } },
+          "even": { "stores": { "aim120": 3, "agm88": 1, "gbu31": 2 } },
+          "ground": { "stores": { "aim120": 2, "agm88": 2, "gbu31": 2 } }
+        },
+        "note": "Blind the missile sites, then hit the shelters.",
+        "on": { "convoy": "HARMs only find radars. The big bombs do the rest.", "bomber-intercept": "Missiles first, then the gun. The HARM is for the corvette.", "radar-belt": "What it was built for: HARMs for the radars, a big bomb for the bunker.", "b52-escort": "HARMs silence a site from far away. Then deal with the fighters." } },
       { "id": "precision", "name": "Small bombs", "signature": 0.24, "empty": 0.12, "drag": 0.05, "tankers": 3,
-        "stores": { "aim120": 2, "gbu39": 8 }, "internal": {},
-        "note": "Light and quick. Each shelter takes three.", 
-        "on": { "convoy": "Light and quick, one bomb for each vehicle.", "bomber-intercept": "Two missiles, then the gun.", "radar-belt": "One small bomb for each radar, three for the bunker." } },
+        "mixes": {
+          "air": { "stores": { "aim120": 4, "gbu39": 4 } },
+          "even": { "stores": { "aim120": 3, "gbu39": 6 } },
+          "ground": { "stores": { "aim120": 2, "gbu39": 8 } }
+        },
+        "note": "Light and quick. Each shelter takes three small bombs.",
+        "on": { "convoy": "Light and quick, one bomb for each vehicle.", "bomber-intercept": "Light and quick. Missiles first, then the gun.", "radar-belt": "One small bomb for each radar, three for the bunker.", "b52-escort": "Small bombs for the sites. Use the gun when the missiles are gone." } },
       { "id": "beast", "name": "Beast mode", "signature": 0.55, "empty": 0.14, "drag": 0.28, "tankers": 1,
-        "stores": { "aim120": 2, "aim9x": 2, "agm88": 2, "gbu39": 8 }, "internal": {},
-        "note": "Every pylon full, down to the wingtips.", 
-        "on": { "convoy": "Eight small bombs, and missiles for the helicopters.", "bomber-intercept": "Four air-to-air missiles, the most an F-16 carries here.", "radar-belt": "HARMs and small bombs together. Clears the belt if you survive it." } }
+        "mixes": {
+          "air": { "stores": { "aim120": 4, "aim9x": 2, "gbu39": 4 } },
+          "even": { "stores": { "aim120": 3, "aim9x": 2, "agm88": 1, "gbu39": 8 } },
+          "ground": { "stores": { "aim120": 2, "aim9x": 2, "agm88": 2, "gbu39": 8 } }
+        },
+        "note": "Every pylon full, down to the wingtips.",
+        "on": { "convoy": "Small bombs for the armour, and missiles for the helicopters.", "bomber-intercept": "The most missiles an F-16 can carry.", "radar-belt": "Something for every radar. Clears the belt if you survive it.", "b52-escort": "Missiles for the fighters, bombs for the sites, and slow to turn." } }
     ]
   },
   "f15ex": {
@@ -54,21 +80,106 @@
     "fuel": 100, "burnCruise": 0.27, "burnAfterburner": 1.4,
     "hull": 140, "countermeasures": 18, "gun": "m61", "gunRounds": 500,
     "jamming": 1.8, "reach": 1.25, "interceptors": 4,
+    "priceK": 40000, "costK": 90000,
     "bayOpen": 0, "gunDoor": 0,
     "builtIn": [], "builtInNote": "Its jammer is built in.",
     "loadouts": [
       { "id": "escort", "name": "Air superiority", "signature": 0.8, "empty": 0.5, "drag": 0.05, "tankers": 3,
-        "stores": { "aim120": 6, "aim9x": 2, "gbu31": 2 }, "internal": {},
-        "note": "Clear the sky, with one bomb for each shelter.", 
-        "on": { "convoy": "Plenty for the sky, little for tanks.", "bomber-intercept": "What it was built for: eight missiles, and three refills.", "radar-belt": "One bomb for the bunker and one spare. The cannon has to do the rest." } },
+        "mixes": {
+          "air": { "stores": { "aim120": 6, "aim9x": 2, "gbu31": 2 } },
+          "even": { "stores": { "aim120": 4, "aim9x": 2, "gbu31": 4 } },
+          "ground": { "stores": { "aim120": 2, "aim9x": 2, "gbu31": 6 } }
+        },
+        "note": "Clear the sky, with a few big bombs on the side.",
+        "on": { "convoy": "Plenty for the sky, less for tanks.", "bomber-intercept": "What it was built for.", "radar-belt": "Clear the fighters first. The cannon helps with the rest.", "b52-escort": "What it was built for: missiles for every fighter they send." } },
       { "id": "strike", "name": "Strike", "signature": 0.8, "empty": 0.5, "drag": 0.08, "tankers": 3,
-        "stores": { "aim120": 4, "gbu31": 4 }, "internal": {},
-        "note": "Twice the bombs, enough missiles.", 
-        "on": { "convoy": "Four big bombs that clear whole groups.", "bomber-intercept": "Four missiles and more bombs than you need.", "radar-belt": "Four big bombs: one for each radar and one for the bunker." } },
+        "mixes": {
+          "air": { "stores": { "aim120": 6, "gbu31": 3 } },
+          "even": { "stores": { "aim120": 4, "gbu31": 4 } },
+          "ground": { "stores": { "aim120": 2, "gbu31": 2, "gbu39": 8 } }
+        },
+        "note": "More for the ground, enough missiles.",
+        "on": { "convoy": "Big bombs that clear whole groups.", "bomber-intercept": "Fewer missiles than the escort load, and more bombs than you need.", "radar-belt": "A bomb for each radar and for the bunker.", "b52-escort": "Missiles for the fighters and big bombs for the sites." } },
       { "id": "beast", "name": "Beast mode", "signature": 1.3, "empty": 0.6, "drag": 0.25, "tankers": 1,
-        "stores": { "aim120": 8, "aim9x": 4, "gbu31": 6 }, "internal": {},
-        "note": "Twelve missiles and six big bombs at once.", 
-        "on": { "convoy": "Six big bombs, and missiles to spare for the fighters.", "bomber-intercept": "Twelve missiles at once: two raids without a refill.", "radar-belt": "Six big bombs, and the biggest target in the sky." } }
+        "mixes": {
+          "air": { "stores": { "aim120": 12, "aim9x": 4, "gbu31": 2 } },
+          "even": { "stores": { "aim120": 8, "aim9x": 4, "gbu31": 6 } },
+          "ground": { "stores": { "aim120": 4, "aim9x": 2, "gbu31": 4, "gbu39": 8 } }
+        },
+        "note": "More of everything than any other jet.",
+        "on": { "convoy": "Bombs for the armour, and missiles to spare for the fighters.", "bomber-intercept": "Enough missiles for two raids without a refill.", "radar-belt": "Loaded to the limit, and the biggest target in the sky.", "b52-escort": "More missiles than they have fighters." } }
+    ]
+  },
+  "fa18e": {
+    "name": "F/A-18E", "role": "All-rounder", "style": "A bit of everything, straight off the carrier. Best at nothing, bad at nothing.",
+    "lengthM": 18.31, "spanM": 13.62, "engines": 2, "afterburning": true, "carrier": true,
+    "cruise": 90, "afterburner": 154, "lateral": 110, "forward": 70, "climb": 80, "response": 0.17,
+    "fuel": 100, "burnCruise": 0.28, "burnAfterburner": 1.55,
+    "hull": 120, "countermeasures": 16, "gun": "m61", "gunRounds": 412,
+    "jamming": 1.6, "reach": 1.1, "interceptors": 2,
+    "priceK": 25000, "costK": 67000,
+    "bayOpen": 0, "gunDoor": 0,
+    "builtIn": [], "builtInNote": "Its jammer is built in.",
+    "loadouts": [
+      { "id": "multi", "name": "Strike fighter", "signature": 0.3, "empty": 0.14, "drag": 0.05, "tankers": 3,
+        "mixes": {
+          "air": { "stores": { "aim120": 4, "aim9x": 2, "gbu31": 2 } },
+          "even": { "stores": { "aim120": 2, "aim9x": 2, "gbu31": 4 } },
+          "ground": { "stores": { "aim120": 1, "aim9x": 2, "agm65": 2, "gbu31": 4 } }
+        },
+        "note": "Missiles for the sky, big bombs for the shelters.",
+        "on": { "convoy": "Good against the fighters, short on tank killers.", "bomber-intercept": "Defending the fleet is its day job.", "radar-belt": "Big bombs for the radars and the bunker. Refill on the way.", "b52-escort": "Missiles for the fighters and big bombs for the sites: a good match." } },
+      { "id": "precision", "name": "StormBreakers", "signature": 0.3, "empty": 0.14, "drag": 0.06, "tankers": 3,
+        "mixes": {
+          "air": { "stores": { "aim120": 4, "aim9x": 2, "gbu53": 4 } },
+          "even": { "stores": { "aim120": 2, "aim9x": 2, "gbu53": 8 } },
+          "ground": { "stores": { "aim120": 1, "aim9x": 2, "gbu53": 12 } }
+        },
+        "note": "Small bombs that find moving vehicles by themselves. Each shelter takes three.",
+        "on": { "convoy": "Its best load here: bombs that follow moving tanks.", "bomber-intercept": "Missiles first, then the gun. The bombs are for the patrol boats.", "radar-belt": "One small bomb is enough for a radar, three for the bunker.", "b52-escort": "StormBreakers reach the sites before they reach the bombers." } },
+      { "id": "beast", "name": "Beast mode", "signature": 0.7, "empty": 0.16, "drag": 0.27, "tankers": 1,
+        "mixes": {
+          "air": { "stores": { "aim120": 10, "aim9x": 2, "gbu31": 2 } },
+          "even": { "stores": { "aim120": 6, "aim9x": 2, "gbu53": 4, "gbu31": 2 } },
+          "ground": { "stores": { "aim120": 2, "aim9x": 2, "agm88": 2, "gbu53": 8, "gbu31": 2 } }
+        },
+        "note": "Every pylon full. Every radar sees you.",
+        "on": { "convoy": "Bombs by the dozen, and missiles for the helicopters.", "bomber-intercept": "Loaded for a long stay with the fleet.", "radar-belt": "A bit of everything. Every radar will see you coming.", "b52-escort": "Plenty for both, if you can live with the weight." } }
+    ]
+  },
+  "f14d": {
+    "name": "F-14D", "role": "Interceptor", "style": "A classic. Swing wings, two big engines and the missiles that reach furthest. Every radar sees it.",
+    "lengthM": 19.1, "spanM": 19.55, "engines": 2, "afterburning": true, "carrier": true,
+    "cruise": 92, "afterburner": 168, "lateral": 106, "forward": 72, "climb": 82, "response": 0.18,
+    "fuel": 110, "burnCruise": 0.28, "burnAfterburner": 1.6,
+    "hull": 140, "countermeasures": 20, "gun": "m61", "gunRounds": 675,
+    "jamming": 1.6, "reach": 1.15, "interceptors": 3,
+    "priceK": 32000, "costK": 74000,
+    "bayOpen": 0, "gunDoor": 0,
+    "builtIn": ["legion"], "builtInNote": "Its infrared tracker is built in.",
+    "loadouts": [
+      { "id": "fleet", "name": "Fleet defence", "signature": 0.65, "empty": 0.5, "drag": 0.05, "tankers": 3,
+        "mixes": {
+          "air": { "stores": { "aim54": 2, "aim7": 2, "aim9m": 2, "gbu31": 2 } },
+          "even": { "stores": { "aim7": 2, "aim9m": 2, "gbu12": 2, "gbu31": 2 } }
+        },
+        "note": "Two Phoenix for whatever is furthest away, and a big bomb for each shelter.",
+        "on": { "convoy": "Good against the fighters, short on bombs. Lean on the tankers.", "bomber-intercept": "What it was built for: stopping bombers far from the fleet.", "radar-belt": "Few bombs, and every radar sees you. Use the valleys.", "b52-escort": "Phoenix for the first fighters, then get in close." } },
+      { "id": "precision", "name": "Bombcat", "signature": 0.65, "empty": 0.5, "drag": 0.06, "tankers": 3,
+        "mixes": {
+          "air": { "stores": { "aim54": 2, "aim9m": 2, "gbu12": 2, "gbu24": 2 } },
+          "even": { "stores": { "aim7": 2, "aim9m": 2, "gbu12": 4, "gbu24": 2 } }
+        },
+        "note": "Laser-guided bombs that stay on moving vehicles. The two big ones are for the shelters.",
+        "on": { "convoy": "Its best load here: laser bombs that follow moving tanks.", "bomber-intercept": "Missiles first, then the gun. The bombs are for the patrol boats.", "radar-belt": "A small laser bomb for each radar and a big one for the bunker.", "b52-escort": "A laser bomb for each site, and missiles for the fighters." } },
+      { "id": "beast", "name": "Beast mode", "signature": 1.0, "empty": 0.5, "drag": 0.2, "tankers": 1,
+        "mixes": {
+          "air": { "stores": { "aim54": 6, "aim9m": 2 } },
+          "even": { "stores": { "aim54": 2, "aim9m": 2, "gbu12": 6, "gbu31": 2 } },
+          "ground": { "stores": { "aim7": 2, "aim9m": 2, "gbu12": 10 } }
+        },
+        "note": "Every station full. Six Phoenix is the most it ever carried.",
+        "on": { "convoy": "Ten laser bombs that follow moving tanks. Slower to turn.", "bomber-intercept": "Six Phoenix: a bomber each, from far away.", "radar-belt": "Big bombs and laser bombs. Every radar will see you coming.", "b52-escort": "A lot of missiles, and slower to turn." } }
     ]
   },
   "a10c": {
@@ -78,21 +189,31 @@
     "fuel": 100, "burnCruise": 0.2, "burnAfterburner": 0.5,
     "hull": 210, "countermeasures": 24, "gun": "gau8", "gunRounds": 1174,
     "jamming": 1.6, "reach": 1.0, "interceptors": 0,
+    "priceK": 12000, "costK": 19000,
     "bayOpen": 0, "gunDoor": 0,
     "builtIn": [], "builtInNote": "",
     "loadouts": [
       { "id": "tank", "name": "Tank hunter", "signature": 0.7, "empty": 0.5, "drag": 0.05, "tankers": 3,
-        "stores": { "aim9m": 2, "agm65": 4, "gbu31": 2 }, "internal": {},
-        "note": "Mavericks for vehicles, a big bomb for each shelter.", 
-        "on": { "convoy": "What it was built for: Mavericks and the gun.", "bomber-intercept": "Two heat seekers and a lot of cannon. Hard work in this jet.", "radar-belt": "Mavericks for the radars, a big bomb for the bunker. Hug the valley floor." } },
+        "mixes": {
+          "even": { "stores": { "aim9m": 4, "agm65": 2, "gbu31": 2 } },
+          "ground": { "stores": { "aim9m": 2, "agm65": 4, "gbu31": 2 } }
+        },
+        "note": "Mavericks for vehicles, a big bomb for each shelter.",
+        "on": { "convoy": "What it was built for: Mavericks and the gun.", "bomber-intercept": "Heat seekers and a lot of cannon. Hard work in this jet.", "radar-belt": "Mavericks for the radars, a big bomb for the bunker. Hug the valley floor.", "b52-escort": "Few missiles, so get behind their fighters and use the big gun." } },
       { "id": "precision", "name": "Small bombs", "signature": 0.7, "empty": 0.5, "drag": 0.05, "tankers": 3,
-        "stores": { "aim9m": 2, "gbu39": 8 }, "internal": {},
-        "note": "Longer reach. Each shelter takes three.", 
-        "on": { "convoy": "Eight small bombs, and the gun for the rest.", "bomber-intercept": "Two heat seekers and a lot of cannon. Hard work in this jet.", "radar-belt": "One small bomb for each radar, three for the bunker." } },
+        "mixes": {
+          "even": { "stores": { "aim9m": 4, "gbu39": 4 } },
+          "ground": { "stores": { "aim9m": 2, "gbu39": 8 } }
+        },
+        "note": "Longer reach. Each shelter takes three small bombs.",
+        "on": { "convoy": "Small bombs, and the gun for the rest.", "bomber-intercept": "Heat seekers and a lot of cannon. Hard work in this jet.", "radar-belt": "One small bomb for each radar, three for the bunker.", "b52-escort": "Small bombs for the sites, the big gun for the fighters." } },
       { "id": "beast", "name": "Beast mode", "signature": 1.0, "empty": 0.5, "drag": 0.25, "tankers": 1,
-        "stores": { "aim9m": 2, "agm65": 6, "gbu39": 8, "gbu31": 2 }, "internal": {},
-        "note": "Eighteen weapons under the wings. Slower to turn.", 
-        "on": { "convoy": "Eighteen weapons for one long stay. Slower to turn.", "bomber-intercept": "Two heat seekers and a lot of cannon. The rest only slows you down.", "radar-belt": "Enough to flatten the belt, if the valley hides you long enough." } }
+        "mixes": {
+          "even": { "stores": { "aim9m": 4, "agm65": 4, "gbu39": 4, "gbu31": 2 } },
+          "ground": { "stores": { "aim9m": 2, "agm65": 6, "gbu39": 8, "gbu31": 2 } }
+        },
+        "note": "Weapons all along the wings. Slower to turn.",
+        "on": { "convoy": "Enough for one long stay. Slower to turn.", "bomber-intercept": "Heat seekers and a lot of cannon. The rest only slows you down.", "radar-belt": "Enough to flatten the belt, if the valley hides you long enough.", "b52-escort": "Bombs for every site on the way. The fighters are for the gun." } }
     ]
   }
 }

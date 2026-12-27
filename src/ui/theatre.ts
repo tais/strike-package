@@ -5,7 +5,7 @@ import { LAST, type War } from '../campaign.ts';
 
 const W = 800, H = 560;
 /** Where each mission lies on the campaign map, as shares of its width and height. */
-export const PINS: Record<string, [number, number]> = { 'radar-belt': [0.68, 0.17], 'bomber-intercept': [0.215, 0.2], 'convoy': [0.79, 0.83], 'depot-raid': [0.7, 0.51] };
+export const PINS: Record<string, [number, number]> = { 'radar-belt': [0.68, 0.17], 'bomber-intercept': [0.215, 0.2], 'convoy': [0.79, 0.83], 'b52-escort': [0.5, 0.79], 'depot-raid': [0.7, 0.51] };
 export const HOME: [number, number] = [0.13, 0.66];
 let base: HTMLCanvasElement | null = null;
 
