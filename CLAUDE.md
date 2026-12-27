@@ -115,8 +115,8 @@ A mission file gives `x` and `s`: along the route when `placed` is `route`, or p
 - The sea is drawn by `waterMaterial()`: three crossing trains of waves, with `calm` for the mountain valley. More foam quickly looks like a gale.
 - Clouds must never hide an enemy. Their strength is `cloud` in `looks.ts` times the factor in `Stage.drawClouds()`.
 - The grain of the night look is laid out in whole pixels. Any other size gives a woven pattern on screen.
-- Explosions have their own way out in `audio.ts` (`bang`). The compressor on everything else would flatten the crack. They are built from noises made in `shocks()`: a crack, a tearing blast, a long roll and falling bits. With mostly bass they sounded like bumps.
-- No sound when a weapon locks: it went off 300 times in an arcade flight. The radar warning is how the owner wants it: slow beeps while searched, a steady tone when locked, very fast beeps for a missile. One sound for each, however many there are, and the voice calls a missile once per attack. Explosions get softer the more of them overlap (`crowd` in `boom()`), so arcade doesn't become a wall of noise.
+- Explosions have their own way out in `audio.ts` (`bang`). The compressor on everything else would flatten the crack. They are built from noises made in `shocks()`: a crack, a tearing blast, a long roll and falling bits. With mostly bass they sounded like bumps, so bass (`deep`) and blast (`bang`) each have their own limiter, and small ones get a tail too.
+- No sound when a weapon locks: it went off 300 times in an arcade flight. The radar warning is how the owner wants it: slow beeps while searched, quicker ones when locked, very fast ones for a missile, and a constant tone in its last second (`World.breakNow`, the same moment TURN flashes). One sound at a time, however many there are, and the voice calls a missile once per attack. Explosions get softer the more of them overlap (`crowd` in `boom()`), so arcade doesn't become a wall of noise.
 - The Su-34's glass is painted on its cockpit hump (`panes`, `glaze()` in `bombers.ts`), not a separate canopy. A normal pace is a rate of about 1; faster was too fast.
 
 ## Testing

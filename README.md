@@ -97,7 +97,7 @@ The route turns by itself. You move left and right of it, and up and down.
 - **Loads:** pick a size, then what it is mostly for: aircraft, the ground, or both. If a mix has too few bombs to destroy the target, you get more of them.
 - **Weapons:** one key hits aircraft, one hits the ground. The jet picks the target and the right weapon, and saves the big bombs for the shelters. Want another target? H switches to the next one.
 - **Stealth:** the red rings on the display show where each radar can see you right now. Weapons under the wings and open bay doors make them grow, and hills block them. Fighters don't know where you are until a radar finds you. Kills made unseen in a stealthy jet pay extra.
-- **Warning beeps:** slow beeps mean a radar is searching for you, a steady tone that it has you locked, and very fast beeps that a missile is on its way.
+- **Warning beeps:** slow beeps mean a radar is searching for you, quicker ones that it has you locked, and very fast ones that a missile is on its way. When they turn into one constant tone, the missile is about to hit: turn hard and drop flares.
 - **Missiles:** a steady turn doesn't help. When TURN flashes, throw the stick hard left or right and the missile overshoots. Another key drops flares and chaff together. Except in the A-10, full throttle outruns heat seekers fired from behind.
 - **Height:** low hides you behind terrain but puts you in range of guns. High is out of reach of guns and gives bombs more range.
 - **Night:** guns and shoulder-launched missiles have to spot you by eye, so in the dark they notice you later, unless your afterburner is lit.

@@ -1400,6 +1400,8 @@ export class World {
   // ------------------------------------------------------------------ projectiles
 
   /** Seconds until a missile reaches the jet at the present closing speed. */
+  /** A missile is about to arrive: turn hard and drop flares now. */
+  get breakNow() { return this.missiles.some((m) => !m.own && !m.other && m.lock && this.timeToHit(m) < DODGE_EARLY); }
   timeToHit(m: Missile) {
     const p = this.player, dx = p.x - m.x, dy = p.y - m.y, dz = p.z - m.z, d = Math.hypot(dx, dy, dz) || 1;
     const closing = (dx * (m.dir.x * m.speed - p.vx) + dy * (m.dir.y * m.speed - p.vy) + dz * (m.dir.z * m.speed - p.vz)) / d;

@@ -1,5 +1,5 @@
 import type { Stage } from '../render/stage.ts';
-import { DODGE_EARLY, GUN_CEILING, MAX_AGL, MIN_AGL, type Aim, type Entity, type Key, type World } from '../sim/world.ts';
+import { GUN_CEILING, MAX_AGL, MIN_AGL, type Aim, type Entity, type Key, type World } from '../sim/world.ts';
 import { WEAPONS, isAir } from '../sim/data.ts';
 import { clamp, dist3 } from '../sim/math.ts';
 import { DECK_Y, glide, ON_PATH } from '../sim/deck.ts';
@@ -153,7 +153,7 @@ export class Hud {
   /** The moment to throw the stick over. */
   private turnCue(w: World) {
     const p = w.player, k = this.k, c = this.c;
-    if (!w.missiles.some((m) => !m.own && !m.other && m.lock && w.timeToHit(m) < DODGE_EARLY)) return;
+    if (!w.breakNow) return;
     this.stage.project(p.x, p.y, p.z, pt);
     const y = pt.y - 78 * k, on = (w.time * 9) % 1 > 0.4;
     c.fillStyle = on ? 'rgba(255,70,45,0.94)' : 'rgba(120,20,10,0.9)'; c.beginPath(); c.roundRect(pt.x - 62 * k, y - 19 * k, 124 * k, 32 * k, 5 * k); c.fill();
