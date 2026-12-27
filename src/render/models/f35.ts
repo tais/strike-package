@@ -1,103 +1,104 @@
 import * as THREE from 'three/webgpu';
-import { both, canvasTexture, loft, merge, outward, surface, tube, weather, type P3, type SurfaceDef, type UvFrame } from './kit.ts';
+import { both, canvasTexture, fine, hoop, loft, merge, outward, surface, tube, weather, wing, type Cut, type Section, type SurfaceDef, type UvFrame } from './kit.ts';
 
 /**
  * F-35A Lightning II, laid out from its published dimensions:
- * 15.7 m long, 10.7 m span, 42.7 m² wing, 6.9 m tailplane span.
+ * 15.7 m long, 10.7 m span, 42.7 m² wing, 6.9 m tailplane span. The places of
+ * the wing, fins, intakes and canopy are measured from a three-view drawing.
  */
 const LEN = 15.7, F: UvFrame = { length: LEN, halfWidth: 5.6 };
 const CENTRE = 8.6;
 
-const WING: SurfaceDef = { rootLE: [1.35, 0.06, 5.62], tipLE: [5.33, -0.02, 8.92], tipTE: [5.33, -0.02, 10.62], rootTE: [1.35, 0.06, 11.62], thick: 0.34, tipThick: 0.07 };
-const STAB: SurfaceDef = { rootLE: [1.18, 0, 12.05], tipLE: [3.44, -0.04, 13.83], tipTE: [3.44, -0.04, 15.02], rootTE: [1.18, 0, 15.62], thick: 0.17, tipThick: 0.05 };
-const FIN: SurfaceDef = { rootLE: [1.22, 0.42, 9.95], tipLE: [2.18, 2.74, 12.35], tipTE: [2.18, 2.74, 13.75], rootTE: [1.22, 0.42, 13.25], thick: 0.2, tipThick: 0.07, side: true };
+/** The wing flows out of the shoulder in one curve; the body is widest just behind the intakes. */
+const WING: Cut[] = [{ x: 1.3, y: 0.02, le: 5.9, te: 12.55, th: 0.5 }, { x: 1.72, y: 0.02, le: 6.75, te: 12.44, th: 0.46 }, { x: 1.9, y: 0.01, le: 7.4, te: 12.4, th: 0.44 }, { x: 2.08, y: 0, le: 7.8, te: 12.35, th: 0.42 }, { x: 2.35, y: 0, le: 8.06, te: 12.28, th: 0.4 }, { x: 5.28, y: -0.04, le: 9.97, te: 11.52, th: 0.14 }, { x: 5.34, y: -0.04, le: 10.05, te: 11.48, th: 0.04 }];
+const STAB: Cut[] = [{ x: 1.0, y: -0.04, le: 12.4, te: 15.68, th: 0.28 }, { x: 3.4, y: -0.08, le: 14.02, te: 15.08, th: 0.1 }, { x: 3.45, y: -0.08, le: 14.08, te: 15.04, th: 0.04 }];
+const FIN: SurfaceDef = { rootLE: [1.38, 0.2, 11.35], tipLE: [2.24, 2.36, 13.52], tipTE: [2.24, 2.36, 14.9], rootTE: [1.38, 0.2, 13.95], thick: 0.2, tipThick: 0.07, side: true };
+
+/** The canopy: short, wide and all one piece, hinged at the front. */
+const LID: Section[] = [{ X: 1.8, w: 0.04, y: 0.24, top: 0.03, bot: 0.05 }, { X: 2.2, w: 0.36, y: 0.26, top: 0.34, bot: 0.2 }, { X: 2.8, w: 0.52, y: 0.32, top: 0.62, bot: 0.2 }, { X: 3.4, w: 0.56, y: 0.38, top: 0.7, bot: 0.2 }, { X: 4.0, w: 0.5, y: 0.44, top: 0.6, bot: 0.2 }, { X: 4.6, w: 0.3, y: 0.5, top: 0.43, bot: 0.1 }];
 
 let cache: { geo: Record<string, THREE.BufferGeometry>; mat: Record<string, THREE.Material> } | null = null;
 
 function build() {
-  // Forward fuselage, blended into the boxy centre section and round engine bay.
+  // Forward fuselage with its sharp shoulder line, deep and boxy over the weapon bays.
   const body = loft([
     { X: 0.0, w: 0.015, y: -0.3, top: 0.015, bot: 0.015, nt: 1.7, nb: 1.8 },
-    { X: 0.35, w: 0.22, y: -0.29, top: 0.16, bot: 0.15, nt: 1.7, nb: 1.8 },
-    { X: 1.0, w: 0.47, y: -0.26, top: 0.36, bot: 0.32, nt: 1.7, nb: 1.8 },
-    { X: 1.9, w: 0.7, y: -0.2, top: 0.54, bot: 0.48, nt: 1.75, nb: 1.9 },
-    { X: 3.0, w: 0.88, y: -0.12, top: 0.64, bot: 0.66, nt: 1.8, nb: 2.1 },
-    { X: 4.3, w: 1.06, y: -0.04, top: 0.72, bot: 0.86, nt: 1.9, nb: 2.4 },
-    { X: 5.6, w: 1.42, y: 0.02, top: 0.76, bot: 0.98, nt: 2.1, nb: 2.8 },
-    { X: 7.0, w: 1.66, y: 0.04, top: 0.8, bot: 1.0, nt: 2.2, nb: 3.0 },
-    { X: 9.0, w: 1.7, y: 0.04, top: 0.8, bot: 0.96, nt: 2.2, nb: 3.0 },
-    { X: 10.8, w: 1.62, y: 0.03, top: 0.76, bot: 0.86, nt: 2.1, nb: 2.7 },
-    { X: 12.2, w: 1.36, y: 0.02, top: 0.72, bot: 0.76, nt: 2.0, nb: 2.2 },
-    { X: 13.1, w: 0.94, y: 0.02, top: 0.69, bot: 0.7, nt: 2.0, nb: 2.0 },
+    { X: 0.35, w: 0.2, y: -0.3, top: 0.16, bot: 0.14, nt: 1.7, nb: 1.8 },
+    { X: 1.0, w: 0.43, y: -0.28, top: 0.36, bot: 0.3, nt: 1.7, nb: 1.8 },
+    { X: 1.9, w: 0.61, y: -0.24, top: 0.57, bot: 0.44, nt: 1.7, nb: 1.9 },
+    { X: 3.0, w: 0.76, y: -0.2, top: 0.7, bot: 0.58, nt: 1.7, nb: 2.1 },
+    { X: 4.2, w: 0.94, y: -0.17, top: 0.8, bot: 0.74, nt: 1.7, nb: 2.4 },
+    { X: 5.6, w: 1.18, y: -0.14, top: 0.84, bot: 0.9, nt: 1.8, nb: 3.0 },
+    { X: 7.0, w: 1.36, y: -0.12, top: 0.84, bot: 0.98, nt: 1.9, nb: 3.6 },
+    { X: 9.0, w: 1.42, y: -0.1, top: 0.82, bot: 0.98, nt: 2.0, nb: 3.6 },
+    { X: 10.8, w: 1.32, y: -0.06, top: 0.78, bot: 0.9, nt: 2.0, nb: 2.8 },
+    { X: 12.2, w: 1.1, y: 0, top: 0.72, bot: 0.78, nt: 2.0, nb: 2.2 },
+    { X: 13.3, w: 0.76, y: 0.02, top: 0.71, bot: 0.71, nt: 2.0, nb: 2.0 },
   ], F, 40, { smooth: 5 });
 
   // Raised spine behind the cockpit, fading out ahead of the engine.
   const spine = loft([
-    { X: 4.3, w: 0.42, y: 0.42, top: 0.42, bot: 0.3, nt: 2.0 },
-    { X: 5.1, w: 0.62, y: 0.44, top: 0.55, bot: 0.3, nt: 2.0 },
-    { X: 6.4, w: 0.82, y: 0.44, top: 0.55, bot: 0.3, nt: 2.0 },
-    { X: 8.2, w: 0.86, y: 0.42, top: 0.45, bot: 0.3, nt: 2.0 },
-    { X: 10.4, w: 0.8, y: 0.38, top: 0.4, bot: 0.3, nt: 2.0 },
-    { X: 12.4, w: 0.66, y: 0.26, top: 0.44, bot: 0.3, nt: 2.0 },
-  ], F, 26);
+    { X: 4.0, w: 0.44, y: 0.42, top: 0.5, bot: 0.3, nt: 2.0 },
+    { X: 4.7, w: 0.56, y: 0.43, top: 0.55, bot: 0.3, nt: 2.0 },
+    { X: 6.4, w: 0.7, y: 0.42, top: 0.52, bot: 0.3, nt: 2.0 },
+    { X: 8.2, w: 0.78, y: 0.38, top: 0.48, bot: 0.3, nt: 2.0 },
+    { X: 10.4, w: 0.78, y: 0.32, top: 0.46, bot: 0.3, nt: 2.0 },
+    { X: 12.6, w: 0.68, y: 0.24, top: 0.46, bot: 0.3, nt: 2.0 },
+  ], F, 28);
 
-  // Intake trunks with the raked, forward-swept lip.
+  // Broad shoulders: the intakes start beside the canopy, sloping in above and square below.
   const trunk = loft([
-    { X: 4.62, x: 1.2, w: 0.43, y: -0.12, top: 0.42, bot: 0.66, nt: 3.2, nb: 3.0 },
-    { X: 5.4, x: 1.24, w: 0.46, y: -0.1, top: 0.5, bot: 0.76, nt: 3.0, nb: 3.0 },
-    { X: 6.6, x: 1.26, w: 0.48, y: -0.06, top: 0.56, bot: 0.8, nt: 2.6, nb: 3.0 },
-    { X: 8.4, x: 1.2, w: 0.52, y: -0.04, top: 0.56, bot: 0.78, nt: 2.4, nb: 3.0 },
-    { X: 10.6, x: 1.05, w: 0.52, y: 0, top: 0.46, bot: 0.66, nt: 2.2, nb: 2.6 },
-  ], F, 24, { capFront: false });
-  rake(trunk, 4.62, 5.4);
+    { X: 4.45, x: 1.2, w: 0.44, y: -0.2, top: 0.4, bot: 0.74, nt: 1.7, nb: 5 },
+    { X: 5.3, x: 1.22, w: 0.52, y: -0.2, top: 0.5, bot: 0.8, nt: 1.6, nb: 4.4 },
+    { X: 6.6, x: 1.22, w: 0.6, y: -0.18, top: 0.56, bot: 0.84, nt: 1.6, nb: 3.8 },
+    { X: 8.6, x: 1.2, w: 0.64, y: -0.18, top: 0.6, bot: 0.82, nt: 1.8, nb: 3.2 },
+    { X: 10.8, x: 1.15, w: 0.62, y: -0.12, top: 0.52, bot: 0.74, nt: 1.9, nb: 2.8 },
+    { X: 12.6, x: 1.12, w: 0.52, y: -0.06, top: 0.4, bot: 0.54, nt: 2.2, nb: 2.6 },
+    { X: 13.8, x: 1.12, w: 0.3, y: -0.05, top: 0.2, bot: 0.24, nt: 2.4, nb: 2.6 },
+  ], F, 30, { capFront: false });
+  rake(trunk, 4.45, 6.4);
   // The F-35A alone carries the gun in a blister over the left intake.
   const blister = loft([
-    { X: 5.7, x: -1.22, w: 0.05, y: 0.36, top: 0.05, bot: 0.05 },
-    { X: 6.3, x: -1.22, w: 0.22, y: 0.36, top: 0.27, bot: 0.1 },
-    { X: 7.5, x: -1.2, w: 0.27, y: 0.36, top: 0.31, bot: 0.1 },
-    { X: 9.4, x: -1.12, w: 0.05, y: 0.34, top: 0.1, bot: 0.05 },
+    { X: 5.4, x: -1.4, w: 0.04, y: 0.16, top: 0.05, bot: 0.05 },
+    { X: 6.0, x: -1.4, w: 0.2, y: 0.18, top: 0.2, bot: 0.1 },
+    { X: 7.2, x: -1.36, w: 0.23, y: 0.22, top: 0.24, bot: 0.1 },
+    { X: 9.0, x: -1.26, w: 0.05, y: 0.26, top: 0.1, bot: 0.05 },
   ], F, 14);
 
   // Tail booms that carry the fins and tailplanes past the nozzle.
   const boom = loft([
-    { X: 10.4, x: 1.22, w: 0.42, y: 0.02, top: 0.42, bot: 0.5, nt: 2.4, nb: 2.6 },
-    { X: 12.2, x: 1.2, w: 0.34, y: 0.02, top: 0.36, bot: 0.4, nt: 2.4, nb: 2.6 },
-    { X: 13.8, x: 1.16, w: 0.24, y: 0, top: 0.22, bot: 0.26, nt: 2.2, nb: 2.4 },
-    { X: 14.75, x: 1.12, w: 0.1, y: -0.02, top: 0.08, bot: 0.1 },
+    { X: 11.0, x: 1.18, w: 0.5, y: -0.04, top: 0.36, bot: 0.5, nt: 2.4, nb: 2.8 },
+    { X: 12.8, x: 1.18, w: 0.44, y: -0.04, top: 0.34, bot: 0.42, nt: 2.6, nb: 2.8 },
+    { X: 14.4, x: 1.12, w: 0.3, y: -0.05, top: 0.2, bot: 0.24, nt: 2.4, nb: 2.6 },
+    { X: 15.5, x: 1.06, w: 0.12, y: -0.05, top: 0.06, bot: 0.08 },
   ], F, 18);
 
+  const sill = outward(loft(LID.map((q) => ({ ...q, w: q.w + 0.03, top: Math.min(q.top, 0.07), nt: 5 })), F, 26), 0, 0.35);
   const skin = merge([
-    outward(body), outward(spine, 0, 0.44), ...both(outward(trunk, 1.22, -0.05)), outward(blister, -1.2, 0.36), ...both(outward(boom, 1.2)),
-    ...both(surface(WING, F)), ...both(surface(STAB, F)),
+    outward(body), outward(spine, 0, 0.44), ...both(outward(trunk, 1.22, -0.05)), outward(blister, -1.36, 0.2), ...both(outward(boom, 1.15)),
+    ...both(wing(WING, F)), ...both(wing(STAB, F)), sill,
   ], CENTRE);
 
   const finGeo = surface(FIN, F); finGeo.userData.side = true;
   const fins = merge(both(finGeo), CENTRE);
 
-  const canopy = loft([
-    { X: 2.0, w: 0.03, y: 0.26, top: 0.03, bot: 0.02 },
-    { X: 2.45, w: 0.29, y: 0.28, top: 0.3, bot: 0.1, nt: 2.1 },
-    { X: 3.1, w: 0.42, y: 0.32, top: 0.52, bot: 0.12, nt: 2.1 },
-    { X: 3.9, w: 0.47, y: 0.38, top: 0.62, bot: 0.12, nt: 2.1 },
-    { X: 4.7, w: 0.45, y: 0.42, top: 0.57, bot: 0.12, nt: 2.1 },
-    { X: 5.15, w: 0.36, y: 0.44, top: 0.46, bot: 0.1, nt: 2.0 },
-  ], F, 26);
-  const glass = merge([outward(canopy, 0, 0.35)], CENTRE);
+  const glass = merge([outward(loft(LID, F, 28), 0, 0.5)], CENTRE);
 
-  // Canopy bow frame, intake ducts, electro-optical window, nozzle bore.
-  const bow = new THREE.TorusGeometry(0.455, 0.022, 6, 22, Math.PI); bow.scale(1, 1.32, 1); bow.rotateX(-0.32); bow.translate(0, 0.36, 3.5);
+  // The frame inside the canopy, intake ducts, electro-optical window, nozzle bore.
+  const bow = outward(hoop(LID, 2.72, 2.8, F, 0.006), 0, 0.5);
   const duct = loft([
-    { X: 4.95, x: 1.2, w: 0.38, y: -0.12, top: 0.36, bot: 0.58, nt: 3, nb: 3 },
-    { X: 5.7, x: 1.1, w: 0.3, y: -0.12, top: 0.3, bot: 0.45, nt: 2.4, nb: 2.4 },
-  ], F, 18, { smooth: 0 });
-  const eots = new THREE.OctahedronGeometry(0.2, 0); eots.scale(1, 0.75, 1.5); eots.translate(0, -0.62, 2.15);
+    { X: 4.47, x: 1.2, w: 0.438, y: -0.2, top: 0.398, bot: 0.738, nt: 1.7, nb: 5 },
+    { X: 5.7, x: 1.1, w: 0.3, y: -0.2, top: 0.3, bot: 0.5, nt: 2.4, nb: 2.4 },
+  ], F, 22, { smooth: 0 });
+  rake(duct, 4.45, 6.4);
+  const eots = new THREE.OctahedronGeometry(0.2, 0); eots.scale(1, 0.75, 1.5); eots.translate(0, -0.64, 2.1);
   const bore = tube(0.5, 0.52, 0.5, 0, 0.02, 13.85, 24, true);
   const dark = merge([bow, ...both(outward(duct, 1.18, -0.1)), eots, bore], CENTRE);
 
   // Axisymmetric nozzle with fifteen flaps and a saw-tooth edge.
   const N = 15, np: number[] = [], nu: number[] = [], ni: number[] = [];
   const ringN = N * 4;
-  const stations = [[12.85, 0.72], [13.25, 0.7], [13.7, 0.655], [14.12, 0.6]];
+  const stations = [[13.1, 0.7], [13.45, 0.685], [13.8, 0.645], [14.15, 0.59]];
   stations.forEach(([X, r], j) => {
     for (let i = 0; i <= ringN; i++) {
       const a = (i / ringN) * Math.PI * 2, tooth = Math.abs(((i % 4) / 4) - 0.5) * 2;
@@ -130,13 +131,13 @@ function build() {
   return { geo: { skin, fins, glass, dark, nozzle, glow, door }, mat };
 }
 
-/** Sweep the intake lip: the outer, lower corner sits further back than the inner top. */
+/** Sweep the intake lip to a point: the outer top corner reaches forward beside the canopy, the bottom starts more than a metre further back. */
 function rake(g: THREE.BufferGeometry, X0: number, X1: number) {
   const p = g.getAttribute('position') as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const X = p.getZ(i); if (X > X1) continue;
     const f = 1 - (X - X0) / (X1 - X0);
-    p.setZ(i, X + f * ((p.getX(i) - 0.8) * 0.62 - (p.getY(i) + 0.1) * 0.28 - 0.1));
+    p.setZ(i, X + f * ((0.2 - p.getY(i)) * 0.95 - (1.5 - Math.abs(p.getX(i) - 1.45)) * 0.75 + 0.95));
   }
   g.computeVertexNormals();
 }
@@ -147,23 +148,21 @@ function skinTexture() {
     const px = (x: number) => (0.5 + x / (2 * F.halfWidth)) * W, py = (X: number) => (X / LEN) * H;
     c.fillStyle = '#595f64'; c.fillRect(0, 0, W, H);
     weather(c, W, H, 1.6);
-    const poly = (pts: P3[] | [number, number][], mx = 1) => {
+    const poly = (pts: [number, number][], mx = 1) => {
       c.beginPath();
-      pts.forEach((p, i) => { const x = px((p[0] as number) * mx), y = py(p[p.length - 1] as number); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+      pts.forEach((p, i) => { const x = px(p[0] * mx), y = py(p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); });
     };
     // Radar-absorbent edge treatment: a paler band along every leading and trailing edge.
     const edge = '#6e7478', seam = 'rgba(32,36,40,0.62)', tape = 'rgba(122,129,133,0.42)';
     for (const m of [1, -1]) {
-      for (const [s, w] of [[WING, 22], [STAB, 16]] as [SurfaceDef, number][]) {
-        c.strokeStyle = edge; c.lineWidth = w * 2; c.lineJoin = 'miter';
-        c.save(); poly([s.rootLE, s.tipLE, s.tipTE, s.rootTE], m); c.clip();
-        poly([s.rootLE, s.tipLE, s.tipTE, s.rootTE], m); c.closePath(); c.stroke();
-        c.strokeStyle = seam; c.lineWidth = 2; c.restore();
+      for (const [s, w] of [[WING.slice(2), 22], [STAB, 16]] as [Cut[], number][]) {
+        const round: [number, number][] = [...s.map((q): [number, number] => [q.x, q.le]), ...s.map((q): [number, number] => [q.x, q.te]).reverse()];
+        c.strokeStyle = edge; c.lineWidth = w * 2; c.lineJoin = 'miter'; c.save(); poly(round, m); c.clip(); poly(round, m); c.stroke(); c.restore();
       }
       const line = (pts: [number, number][], style = seam, w = 2.2) => { c.strokeStyle = style; c.lineWidth = w; poly(pts, m); c.stroke(); };
       // Leading-edge flap, flaperon and wing panel joints.
-      line([[1.7, 6.42], [5.3, 9.4]]); line([[1.75, 10.72], [4.2, 10.1], [5.3, 9.86]]); line([[4.2, 10.1], [4.2, 11.0]]); line([[2.95, 7.4], [2.95, 10.4]], tape, 5);
-      line([[1.75, 8.5], [2.4, 9.0], [3.6, 9.0], [5.3, 9.62]], tape, 5); line([[3.7, 8.1], [3.7, 10.2]]);
+      line([[2.3, 8.45], [5.3, 10.42]]); line([[1.8, 11.6], [4.7, 10.95], [4.7, 11.7]]); line([[2.95, 8.7], [2.95, 11.3]], tape, 5);
+      line([[1.75, 9.6], [2.4, 10.1], [3.6, 10.1], [5.2, 10.7]], tape, 5); line([[3.7, 9.2], [3.7, 11.1]]);
       // Fuselage shoulder panels with saw-tooth seams.
       const saw = (X: number, a: number, b: number, n: number, h: number) => {
         const pts: [number, number][] = [];
@@ -172,12 +171,12 @@ function skinTexture() {
       };
       saw(1.72, 0, 0.66, 4, 0.14); saw(5.75, 0.1, 1.6, 6, 0.2); saw(7.9, 0, 1.65, 6, 0.22); saw(10.3, 0, 1.6, 6, 0.22); saw(12.35, 0, 1.3, 6, 0.18);
       line([[0.95, 5.9], [0.95, 12.3]], tape, 5); line([[0.45, 8.0], [0.45, 10.3]]); line([[1.45, 6.0], [1.5, 11.5]]);
-      line([[0.28, 1.9], [0.62, 4.6]], seam, 1.6); line([[1.05, 13.1], [3.3, 14.6]], tape, 4);
+      line([[0.28, 1.9], [0.62, 4.6]], seam, 1.6); line([[1.05, 13.9], [3.3, 15.0]], tape, 4);
       // Formation-light strips.
-      c.fillStyle = 'rgba(164,170,140,0.8)'; c.fillRect(px(m * 1.52) - 5, py(9.3), 10, 58); c.fillRect(px(m * 0.72) - 4, py(3.3), 8, 40);
+      c.fillStyle = 'rgba(164,170,140,0.8)'; c.fillRect(px(m * 3.0) - 5, py(9.35), 10, 58); c.fillRect(px(m * 0.68) - 4, py(3.3), 8, 40);
       // Low-visibility national star replaced by a plain grey disc: the squadron is fictional.
-      c.strokeStyle = 'rgba(72,78,82,0.9)'; c.lineWidth = 7; c.beginPath(); c.arc(px(m * 3.7), py(9.35), 40, 0, 7); c.stroke();
-      c.fillStyle = 'rgba(72,78,82,0.9)'; c.beginPath(); c.arc(px(m * 3.7), py(9.35), 15, 0, 7); c.fill();
+      c.strokeStyle = 'rgba(72,78,82,0.9)'; c.lineWidth = 7; c.beginPath(); c.arc(px(m * 4.2), py(10.35), 40, 0, 7); c.stroke();
+      c.fillStyle = 'rgba(72,78,82,0.9)'; c.beginPath(); c.arc(px(m * 4.2), py(10.35), 15, 0, 7); c.fill();
     }
     // Refuelling receptacle and dorsal markings.
     c.strokeStyle = 'rgba(200,205,205,0.75)'; c.lineWidth = 3; c.strokeRect(px(-0.2), py(6.5), px(0.2) - px(-0.2), 78);
@@ -200,7 +199,7 @@ function finTexture() {
 export interface JetModel { root: THREE.Group; setBay(open: number): void; setBurner(v: number, t: number): void; stores: THREE.Group; glow: THREE.Mesh }
 
 export function makeF35(): JetModel {
-  cache ??= build();
+  cache ??= fine(build);
   const { geo, mat } = cache;
   const root = new THREE.Group();
   for (const k of ['skin', 'fins', 'glass', 'dark', 'nozzle'] as const) {
@@ -210,7 +209,7 @@ export function makeF35(): JetModel {
   const glow = new THREE.Mesh(geo.glow, glowMat); root.add(glow);
   const doors: { m: THREE.Group; side: number }[] = [];
   for (const cx of [-0.82, 0.82]) for (const side of [-1, 1]) {
-    const h = new THREE.Group(); h.position.set(cx + side * 0.46, -0.94, 8.1 - CENTRE);
+    const h = new THREE.Group(); h.position.set(cx + side * 0.46, -1.02, 8.1 - CENTRE);
     const d = new THREE.Mesh(geo.door, mat.door); d.scale.x = -side; h.add(d); h.visible = false; root.add(h); doors.push({ m: h, side });
   }
   const stores = new THREE.Group(); root.add(stores);
@@ -222,6 +221,6 @@ export function makeF35(): JetModel {
 }
 
 /** Pylon positions for external stores, inner pair first. */
-export const F35_PYLONS: [number, number, number][] = [[-2.45, -0.62, 9.0 - CENTRE], [2.45, -0.62, 9.0 - CENTRE], [-3.6, -0.58, 9.4 - CENTRE], [3.6, -0.58, 9.4 - CENTRE], [-4.65, -0.42, 9.6 - CENTRE], [4.65, -0.42, 9.6 - CENTRE]];
+export const F35_PYLONS: [number, number, number][] = [[-2.5, -0.64, 10.2 - CENTRE], [2.5, -0.64, 10.2 - CENTRE], [-3.6, -0.6, 10.6 - CENTRE], [3.6, -0.6, 10.6 - CENTRE], [-4.65, -0.44, 10.9 - CENTRE], [4.65, -0.44, 10.9 - CENTRE]];
 export const F35_NOZZLE = 14.2 - CENTRE;
-export const F35_TIP: [number, number, number] = [5.3, 0, 10.2 - CENTRE];
+export const F35_TIP: [number, number, number] = [5.3, -0.04, 11.0 - CENTRE];

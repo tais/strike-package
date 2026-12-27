@@ -40,7 +40,7 @@ function build(scale: number) {
   const pylon = box(0.12, 0.5, 1.9, -3.7, -0.24, 7.9);
   return {
     skin: merge([outward(body), ...both(surface(wing, F))], CENTRE), tail: merge(both(surface(tail, F)), CENTRE),
-    dark: merge([(() => { const g = new THREE.CircleGeometry(0.62, 20); g.scale(1.25, 1.1, 1); g.rotateX(-Math.PI / 2 + 0.06); g.translate(0, 1.09, 6.1); return g; })(), tube(0.4, 0.36, 0.5, 0, 0.2, 14.75, 18)], CENTRE),
+    dark: merge([(() => { const g = new THREE.CircleGeometry(0.62, 20); g.scale(1.25, 1.1, 1); g.rotateX(-Math.PI / 2 + 0.06); g.translate(0, 1.13, 6.1); return g; })(), tube(0.4, 0.36, 0.5, 0, 0.2, 14.75, 18)], CENTRE),
     pod: merge([outward(pod, -3.7, -0.62), pylon], CENTRE), hose, basket, mats: [skin, plain, dark, cloth],
   };
 }

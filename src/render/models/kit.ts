@@ -17,12 +17,19 @@ export interface Section {
 
 const spow = (v: number, e: number) => Math.sign(v) * Math.pow(Math.abs(v), e);
 
+/** How finely shapes are cut. The jet you fly is close and alone on screen, so it gets twice the detail of everything else. */
+let detail = 1;
+export function fine<T>(build: () => T): T { detail = 2; try { return build(); } finally { detail = 1; } }
+/** Half the detail, for what stands far off in a row. */
+export function coarse<T>(build: () => T): T { detail = 0.5; try { return build(); } finally { detail = 1; } }
+
 export interface UvFrame { length: number; halfWidth: number }
 const planar = (f: UvFrame, x: number, X: number): [number, number] => [0.5 + x / (2 * f.halfWidth), 1 - X / f.length];
 
 /** Skin a body through a list of cross-sections. */
 export function loft(sections: Section[], frame: UvFrame, seg = 28, opts: { smooth?: number; capFront?: boolean; capBack?: boolean } = {}): THREE.BufferGeometry {
-  const list = opts.smooth === 0 ? sections : resample(sections, opts.smooth ?? 4);
+  seg = Math.max(8, 2 * Math.round((seg * detail) / 2));
+  const list = opts.smooth === 0 ? sections : resample(sections, (opts.smooth ?? 4) * detail);
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   for (const s of list) {
     for (let i = 0; i <= seg; i++) {
@@ -72,12 +79,23 @@ function resample(s: Section[], k: number): Section[] {
   return out;
 }
 
+/** A band lying on a body from `X0` to `X1`, `grow` metres proud of it: the frame of a canopy. */
+export function hoop(sections: Section[], X0: number, X1: number, frame: UvFrame, grow = 0.02): THREE.BufferGeometry {
+  const list = resample(sections, 4), at = (X: number): Section => {
+    const j = Math.max(1, list.findIndex((q) => q.X >= X)), a = list[j - 1], b = list[j], t = (X - a.X) / (b.X - a.X), m = (k: 'w' | 'y' | 'top' | 'bot') => a[k] + (b[k] - a[k]) * t;
+    return { X, w: m('w') + grow, y: m('y'), top: m('top') + grow, bot: m('bot'), nt: a.nt, nb: a.nb };
+  };
+  return loft([at(X0), at(X1)], frame, 26, { smooth: 0 });
+}
+
+const denser = (t: number[]) => (detail > 1 ? t.flatMap((v, i) => (i ? [(t[i - 1] + v) / 2, v] : [v])) : t);
+
 export type P3 = [x: number, y: number, X: number];
 export interface SurfaceDef { rootLE: P3; tipLE: P3; tipTE: P3; rootTE: P3; thick: number; tipThick?: number; mirror?: boolean; side?: boolean }
 
 /** A wing, tail or fin with a thin biconvex section and sharp edges. */
 export function surface(d: SurfaceDef, frame: UvFrame): THREE.BufferGeometry {
-  const span = 6, chord = [0, 0.05, 0.18, 0.42, 0.7, 0.9, 1];
+  const span = 6, chord = denser([0, 0.05, 0.18, 0.42, 0.7, 0.9, 1]);
   const prof = (t: number) => Math.pow(Math.max(0, 4 * t * (1 - t)), 0.72);
   const L = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   // Thickness direction: perpendicular to the span and chord.
@@ -114,7 +132,7 @@ export function surface(d: SurfaceDef, frame: UvFrame): THREE.BufferGeometry {
 export interface Cut { x: number; y: number; le: number; te: number; th: number }
 /** A wing through any number of cuts, for tips that curve. */
 export function wing(cuts: Cut[], frame: UvFrame): THREE.BufferGeometry {
-  const chord = [0, 0.02, 0.07, 0.18, 0.35, 0.6, 0.85, 1], n = chord.length, last = cuts.length - 1;
+  const chord = denser([0, 0.02, 0.07, 0.18, 0.35, 0.6, 0.85, 1]), n = chord.length, last = cuts.length - 1;
   const prof = (t: number) => 2.6 * Math.sqrt(t) * (1 - t) ** 0.9 * 0.5 + 0.02;
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   for (const face of [1, -1]) {
@@ -167,6 +185,26 @@ export function outward(g: THREE.BufferGeometry, cx = 0, cy = 0): THREE.BufferGe
   return g;
 }
 
+/** Where parts or the two ends of a ring touch, let the light run on. Real corners stay sharp. */
+function weld(g: THREE.BufferGeometry) {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal') as THREE.BufferAttribute, at = new Map<string, number[]>(), was = Float32Array.from(n.array);
+  for (let i = 0; i < p.count; i++) { const k = `${Math.round(p.getX(i) * 1e3)},${Math.round(p.getY(i) * 1e3)},${Math.round(p.getZ(i) * 1e3)}`, l = at.get(k); if (l) l.push(i); else at.set(k, [i]); }
+  for (const l of at.values()) if (l.length > 1) for (const i of l) {
+    let x = 0, y = 0, z = 0; for (const j of l) if (was[i * 3] * was[j * 3] + was[i * 3 + 1] * was[j * 3 + 1] + was[i * 3 + 2] * was[j * 3 + 2] > 0.75) { x += was[j * 3]; y += was[j * 3 + 1]; z += was[j * 3 + 2]; }
+    const d = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / d, y / d, z / d);
+  }
+}
+
+/** A wing through cuts of [x, y, leading edge, trailing edge, thickness], from the root out. */
+export const foil = (f: UvFrame, cuts: [number, number, number, number, number][]) => wing(cuts.map(([x, y, le, te, th]) => ({ x, y, le, te, th })), f);
+/** The painted frame of a canopy: a sill all the way round and a bow at each `X`. Without it every jet looks like an F-22. */
+export const framed = (c: Section[], f: UvFrame, bows: number[], w = 0.13) => [outward(loft(c.map((q) => ({ ...q, w: q.w + 0.035, top: Math.min(q.top, 0.1), nt: 5 })), f, 24), 0, c[2].y), ...bows.map((X) => outward(hoop(c, X, X + w, f), 0, c[2].y))];
+/** Move every point of a part, for a slanted intake. */
+export function bend(g: THREE.BufferGeometry, to: (x: number, y: number, X: number) => P3): THREE.BufferGeometry {
+  const p = g.getAttribute('position') as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setXYZ(i, ...to(p.getX(i), p.getY(i), p.getZ(i)));
+  g.computeVertexNormals(); return g;
+}
+
 export function merge(parts: THREE.BufferGeometry[], centre = 0, scale = 1): THREE.BufferGeometry {
   const clean = parts.map((g) => {
     const q = g.index ? g : g.clone();
@@ -175,6 +213,7 @@ export function merge(parts: THREE.BufferGeometry[], centre = 0, scale = 1): THR
     return q;
   });
   const g = mergeGeometries(clean, false)!;
+  if (detail > 1) weld(g);
   g.translate(0, 0, -centre); g.scale(scale, scale, scale);
   return g;
 }
@@ -190,6 +229,24 @@ export const tube = (rFront: number, rBack: number, l: number, x: number, y: num
   const g = new THREE.CylinderGeometry(rBack, rFront, l, seg, 1, open);
   g.rotateX(Math.PI / 2); g.translate(x, y, z); return g;
 };
+
+/** A block with this side view: points [z, y] with the nose toward -z, `half` metres to each side of `x`. Above `from` the sides lean in by `lean` per metre. */
+export function slab(side: [number, number][], half: number, x = 0, lean = 0, from = 0): THREE.BufferGeometry {
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(side.map(([z, y]) => new THREE.Vector2(z, y))), { depth: half * 2, bevelEnabled: false }), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 - lean * Math.max(0, y - from); p.setXYZ(i, x + (half - p.getZ(i)) * k, y, p.getX(i)); }
+  g.clearGroups(); g.computeVertexNormals(); return g;
+}
+/** A thin beam from one point to another. */
+export function rod(a: [number, number, number], b: [number, number, number], t = 0.1): THREE.BufferGeometry {
+  const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), g = new THREE.BoxGeometry(t, t, p.distanceTo(q));
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), q.clone().sub(p).normalize())); g.translate((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2); return g;
+}
+/** Lay the paint over a whole vehicle in one size, seen from the side each face looks to, so patches run on from part to part. */
+export function painted(g: THREE.BufferGeometry, size = 9): THREE.BufferGeometry {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv') as THREE.BufferAttribute, at = (v: number) => 0.5 + v / size;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (Math.abs(n.getY(i)) > 0.55) uv.setXY(i, at(x), at(z)); else if (Math.abs(n.getX(i)) > 0.6) uv.setXY(i, at(y - 2), at(z)); else uv.setXY(i, at(x), at(y - 2)); }
+  return g;
+}
 
 export function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, srgb = true): THREE.CanvasTexture {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;

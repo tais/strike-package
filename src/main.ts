@@ -43,7 +43,7 @@ radio.on = !save.quiet; radio.onAir = (who, on) => sound.talk(who !== 'jet', on)
 let stage: Stage, hud: Hud, chart: RouteChart;
 let world: World | null = null;
 let mode: 'briefing' | 'loading' | 'flying' | 'paused' | 'debrief' = 'briefing';
-let last = 0, runs = 0, cued = false;
+let last = 0, runs = 0, cued = false, told: World | null = null;
 /** Replaced by a test pilot in development. */
 let pilot: ((w: World) => PlayerInput) | null = null;
 
@@ -129,7 +129,7 @@ function hint(w: World) {
   if (on === 'hold' || on === 'stroke') return 'Catapult launch. You fly from the end of the deck';
   if (on === 'trap' || myLevel() !== 'training' || w.phase !== 'flying') return '';
   const T = w.mission.terrain, defend = w.mission.kind === 'defend';
-  if (t > 1 && t < 5) return input.padActive ? 'Left stick to turn, climb and dive' : 'Arrow keys or WASD: left and right turn, up climbs, down dives';
+  if (t > 1 && t < 5) return input.padActive ? 'Left stick to turn, climb and dive' : 'A and D turn, W climbs, S dives';
   if (w.mission.arcade && t >= 5 && t < 11) return `Hold ${k.air} or ${k.ground} to keep firing. Quick kills in a row multiply your score`;
   if (defend) {
     if (t >= 5 && t < 10) return 'The route circles the convoy by itself. You move left and right of it';
@@ -137,7 +137,7 @@ function hint(w: World) {
     if (t >= 15 && t < 20) return 'Green smoke marks the convoy. Stay high over gun trucks and flak';
   } else if (w.mission.kind === 'intercept') {
     if (t >= 5 && t < 9) return 'The number over a bomber is the seconds until it launches at the fleet';
-    if (t >= 9 && t < 14) return `${k.air} fires at the bomber in the box. ${k.nextAir} picks the next one`;
+    if (t >= 9 && t < 14) return `${k.air} fires at the bomber in the box. ${k.next} picks the next one`;
     if (t >= 14 && t < 18) return 'Line up behind a bomber to use the cannon';
     if (w.entities.some((e) => e.kind === 'asm' && !e.dead)) return `Missile away: shoot it down with ${k.air} before it gets clear`;
     if (!w.jet.afterburning && w.bombers().n && t < 60) return 'They are faster than you: hold full throttle to keep up';
@@ -161,7 +161,7 @@ function hint(w: World) {
 
 function step(w: World, dt: number, inp: PlayerInput) {
   const n = Math.max(1, Math.ceil(dt / (1 / 50)));
-  for (let i = 0; i < n; i++) w.step(dt / n, i ? { ...inp, missile: false, bomb: false, nextTarget: false, nextAir: false, counter: false } : inp);
+  for (let i = 0; i < n; i++) w.step(dt / n, i ? { ...inp, missile: false, bomb: false, nextTarget: false, counter: false } : inp);
 }
 
 function dispatch(w: World) {
@@ -198,6 +198,8 @@ function tick(dt: number) {
   if (input.took('voice')) { radio.on = !radio.on; if (!radio.on) radio.stop(); save.quiet = !radio.on; store(); if (mode === 'flying') hud.message(radio.on ? 'Radio on' : 'Radio off', 'info'); }
   if (input.took('pause')) { if (mode === 'flying') setPaused(true); else if (mode === 'paused') setPaused(false); }
   if (mode === 'flying') input.took('confirm');
+  // Most games steer with the arrow keys, so say it once a flight when somebody tries.
+  if (input.took('arrows') && mode === 'flying' && world !== told) { told = world; hud.message('Steer with W, A, S and D', 'info'); }
   if (!world || mode === 'briefing' || mode === 'loading') { sound.frame(null, false); return; }
   const w = world;
   if (mode === 'flying') {

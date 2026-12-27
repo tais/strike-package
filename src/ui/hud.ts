@@ -4,7 +4,7 @@ import { WEAPONS, isAir } from '../sim/data.ts';
 import { clamp, dist3 } from '../sim/math.ts';
 import { DECK_Y, glide, ON_PATH } from '../sim/deck.ts';
 import { CHAIN, times } from '../sim/arcade.ts';
-import { ARROWS, type Names } from '../input.ts';
+import { KEYS, type Names } from '../input.ts';
 
 const G = '#a5f7bd', DIM = 'rgba(190,240,205,0.78)', FAINT = 'rgba(165,247,189,0.24)', AMBER = '#ffc261', RED = '#ff6450', BLUE = '#8fd6ff', WHITE = '#f3fff6';
 const PANEL = 'rgba(8,16,15,0.62)';
@@ -334,7 +334,7 @@ export class Hud {
     c.fillStyle = strong ? '#0b1a14' : WHITE; c.textAlign = 'center'; c.fillText(s, x - w / 2, y + 4 * k);
   }
   /** Show keyboard keys, or gamepad buttons when one is in use. */
-  keys: Names = ARROWS;
+  keys: Names = KEYS;
 
   private state(w: World) {
     const c = this.c, k = this.k, p = w.player, W = 172 * k, H = 172 * k, x = this.w - W - 16 * k;

@@ -19,8 +19,8 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 - Three.js in the browser for now. If the game goes native later, it moves to Godot, not Electron or Tauri.
 - The code is public on GitHub, and every push to `main` puts the game online with GitHub Pages.
 - Jets are modelled in code, as close to the real aircraft as possible. No bought models.
-- Steer with the arrow keys or WASD: turn, and climb or dive. The other letters are for weapons and flares. Speed is only full throttle.
-- Two weapon keys, one for aircraft and one for the ground (F and G, or J and K). No weapon selection. Two more keys go to the next target (R and T, or H and U), for who wants to choose.
+- One set of controls. Steer with WASD: turn, and climb or dive. The right hand rests on H, J, K and L for weapons and flares. No arrow keys. Speed is only full throttle.
+- Two weapon keys, one for aircraft and one for the ground (J and K). No weapon selection. One more key (H) goes to the next target, for who wants to choose.
 - Each load comes mostly for aircraft, mostly for the ground, or mixed. A mix that can't destroy the target is topped up with bombs.
 - Tail guns only on the bombers that really have one: the Tu-22M3 and the Tu-95.
 - Each jet is the newest version of its kind. The F-14D is the exception, for the classic lovers, with the weapons it really carried.
@@ -69,7 +69,8 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 11. **Mixes, bigger raids and bangs (done, needs playtesting):** three mixes for each load, Su-34s and a Tu-160 with escorts, more to hit in the air and on the ground in arcade mode, keys for the next target, sharper shadows, new explosions and better voices.
 12. **Money and unlocking, Ace, drones, B-52 escort, F-16V and F-14D, laser, night vision and clearer landings (done, needs playtesting).**
 13. **Second graphics pass (done):** a sea with real waves, whitecaps and breakers, torn clouds, ship wakes, water columns, more detail in grass, rock and desert, and airfields with taxiways, parked jets on concrete, hangars and a tower. It costs nothing measurable: 7 to 8 ms a frame before and after in Firefox. The freeze right after takeoff is gone too.
-14. **Next, in no fixed order:** a wingman you can send at a target, and weather.
+14. **Better models (done):** all jets, enemy aircraft, bombers, vehicles and warships rebuilt, the aircraft from measured drawings. The jet you fly has the most detail, and its weapons hang on real pylons. It costs at most about 0.2 ms a frame.
+15. **Next, in no fixed order:** a wingman you can send at a target, and weather.
 
 ## Still to settle
 

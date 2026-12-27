@@ -16,10 +16,10 @@ export interface PlayerInput {
   gun: boolean; burner: boolean;
   /** Fire at the locked aircraft; hit the locked ground target. */
   missile: boolean; bomb: boolean;
-  nextTarget: boolean; nextAir: boolean; counter: boolean;
+  nextTarget: boolean; counter: boolean;
 }
 export const idleInput = (): PlayerInput => ({
-  x: 0, climb: 0, gun: false, burner: false, missile: false, bomb: false, nextTarget: false, nextAir: false, counter: false,
+  x: 0, climb: 0, gun: false, burner: false, missile: false, bomb: false, nextTarget: false, counter: false,
 });
 
 export type SimEvent =
@@ -93,6 +93,8 @@ export interface Aim {
   weapon: string; target: number; lock: number; inRange: boolean; range: number;
   /** True when the pilot chose this target, so the computer leaves it alone. */
   picked: boolean;
+  /** How many other targets there are to switch to. */
+  others: number;
 }
 export interface Player extends V3 {
   vx: number; vy: number; vz: number; fwd: number; agl: number; ground: number;
@@ -225,7 +227,7 @@ export class World {
     this.tankerQueue = tankerSpots(mission, loadout); this.hard = hardTargets(mission);
     this.scroll = jet.cruise;
     this.externalTotal = Object.entries(loadout.stores).reduce((a, [k, n]) => a + n - (loadout.internal[k] ?? 0), 0);
-    const aim = (): Aim => ({ weapon: '', target: -1, lock: 0, inRange: false, range: 0, picked: false });
+    const aim = (): Aim => ({ weapon: '', target: -1, lock: 0, inRange: false, range: 0, picked: false, others: 0 });
     this.player = {
       x: 0, y: 70, z: 0, vx: 0, vy: 0, vz: -jet.cruise, fwd: 0, agl: 70, ground: 0,
       roll: 0, pitch: 0, yaw: 0, hull: jet.hull, systems: { engine: 1, radar: 1, controls: 1 },
@@ -242,6 +244,7 @@ export class World {
     }
     this.attacks = [...(mission.attacks ?? [])];
     if (mission.kind === 'defend') for (const sp of mission.spawns) if (this.spawn(sp).friend) this.tally.saved = ++this.tally.convoy;
+    if (mission.kind === 'intercept' || mission.kind === 'escort') this.hand = 'air';
     if (jet.carrier && mission.kind === 'strike' && mission.terrain.kind === 'coast') this.boardShip();
   }
 
@@ -628,6 +631,9 @@ export class World {
     p.sigma = lerp(l.empty, l.signature, Math.sqrt(full)) + p.bay * this.jet.bayOpen + (p.spin > 0 ? this.jet.gunDoor : 0);
   }
 
+  /** Which kind of target the pilot fired at last. */
+  private hand: 'air' | 'surface' = 'surface'; private toldNone = 0;
+
   private stepWeapons(dt: number, inp: PlayerInput) {
     const p = this.player;
     // Cannon.
@@ -649,8 +655,13 @@ export class World {
     p.bay = damp(p.bay, p.bayHold > 0 ? 1 : 0, 0.09, dt);
     if (p.bay < 0.01) p.bay = 0;
 
-    this.aimAir(dt, inp.nextAir);
-    this.aimSurface(dt, inp.nextTarget);
+    // One key for the next target. It works on what was fired at last, or on the other kind when there is nothing else to choose there.
+    const side = p[this.hand].others || !p[this.hand === 'air' ? 'surface' : 'air'].others ? this.hand : this.hand === 'air' ? 'surface' : 'air';
+    if (inp.missile) this.hand = 'air'; else if (inp.bomb) this.hand = 'surface';
+    // Say so when there is nothing to switch to, or the key seems broken. The words not on every press.
+    if (inp.nextTarget && !p.air.others && !p.surface.others) { this.events.push({ type: 'warn', what: 'deny' }); if (this.time > this.toldNone) { this.toldNone = this.time + 4; this.say('No other target ahead.', 'info'); } }
+    this.aimAir(dt, inp.nextTarget && side === 'air');
+    this.aimSurface(dt, inp.nextTarget && side === 'surface');
     this.pull('air', inp.missile, dt);
     this.pull('ground', inp.bomb, dt);
     for (const q of p.pending) { q.t -= dt; if (q.t <= 0) this.release(q.key, q.weapon, q.target); }
@@ -709,7 +720,7 @@ export class World {
 
   private aimAir(dt: number, next: boolean) {
     const p = this.player, a = p.air, have = this.aboard(['aam']); if (p.stores.agr20 > 0 && this.entities.some((e) => e.kind === 'shahed' && !e.dead)) have.push('agr20');
-    if (!have.length) { Object.assign(a, { weapon: '', target: -1, lock: 0, inRange: false }); return; }
+    if (!have.length) { Object.assign(a, { weapon: '', target: -1, lock: 0, inRange: false, others: 0 }); return; }
     const reach = Math.max(...have.map((k) => this.weaponRange(k)));
     const cand: { e: Entity; score: number }[] = [];
     for (const e of this.entities) {
@@ -725,19 +736,20 @@ export class World {
     if (next && cand.length > 1) { best = cand[(cur + 1) % cand.length].e; a.picked = true; }
     else if (a.picked && cur >= 0 && !this.covered(cand[cur].e)) best = cand[cur].e;
     else a.picked = false;
+    a.others = cand.length - (best ? 1 : 0);
     this.settleAim(a, best, best ? this.pickAir(dist2(p, best), best) : have[0], dt);
   }
 
   private aimSurface(dt: number, next: boolean) {
     const p = this.player, a = p.surface, have = this.aboard(['agm', 'bomb']);
-    if (!have.length) { Object.assign(a, { weapon: '', target: -1, lock: 0, inRange: false }); return; }
+    if (!have.length) { Object.assign(a, { weapon: '', target: -1, lock: 0, inRange: false, others: 0 }); return; }
     const reach = Math.max(...have.map((k) => this.weaponRange(k)));
-    const cand: { e: Entity; score: number; w: string }[] = [], keep = this.tankerQueue.length || this.tankers.some((t) => !t.leaving && t.z < p.z) ? 0 : this.hard;
+    const cand: { e: Entity; score: number; w: string }[] = [], keep = this.tankerQueue.length || this.tankers.some((t) => !t.leaving && t.z < p.z) ? 0 : this.hard; let could = 0;
     for (const e of this.entities) {
       if (e.dead || e.air || e.friend) continue;
       const d = dist2(p, e), ang = this.bearing(e);
       if (d > reach * 1.35 || d < 16 || ang > 1.0) continue;
-      const w = this.pickSurface(e, d); if (!w) continue;
+      const w = this.pickSurface(e, d); if (!w) continue; could++;
       const soft = (this.mission.kind === 'strike' || this.mission.kind === 'escort') && (e.kind === 'truck' || e.kind === 'manpad' || e.kind === 'parked' || e.kind === 'fuel' || (this.mission.arcade && !e.def.radar && !e.def.hardened));
       // Never spend a big bomb on a truck unless the pilot insists.
       if (soft && w === 'gbu31' && !next && a.target !== e.id) continue;
@@ -753,6 +765,7 @@ export class World {
     let cur = cand.find((c) => c.e.id === a.target);
     if (next && cand.length) { cur = cand[((cur ? cand.indexOf(cur) : -1) + 1) % cand.length]; a.picked = true; }
     else if (!cur || (!a.picked && (this.covered(cur.e) || (cand[0].e.primary && !cur.e.primary && dist2(p, cand[0].e) <= this.weaponRange(cand[0].w))))) { cur = cand[0]; a.picked = false; }
+    a.others = could - (cur ? 1 : 0);
     this.settleAim(a, cur?.e ?? null, cur?.w ?? have[0], dt);
   }
 

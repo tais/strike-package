@@ -29,20 +29,19 @@ Add `?webgl` to the address to force the older WebGL 2 graphics, for example if 
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
-| Turn | Left, right arrow, or A, D | Left stick |
-| Climb, dive | Up, down arrow, or W, S | Left stick |
-| Cannon | Space | RT |
-| Hit the locked aircraft | F or J | A |
-| Hit the locked ground target | G or K | X |
-| Flares and chaff | C or L | B |
-| Next aircraft | R or H | RB |
-| Next ground target | T or U | Y |
+| Turn | A, D | Left stick |
+| Climb, dive | W, S | Left stick |
 | Full throttle | Shift | LT |
+| Cannon | Space | RT |
+| Hit the locked aircraft | J | A |
+| Hit the locked ground target | K | X |
+| Flares and chaff | L | B |
+| Next target | H | Y |
 | Pause | Esc | Menu |
 | Sound on or off | M | |
 | Radio on or off | V | |
 
-Both sets of keys always work. The letters on the screen follow the set you use.
+Left hand on WASD, right hand on H, J, K and L. Next target switches the kind you last fired at, aircraft or ground, or the other kind if there is nothing else to choose there.
 
 ## Campaign
 
@@ -93,7 +92,7 @@ The route turns by itself. You move left and right of it, and up and down.
 - **Jets:** the F-35A hides, the F-16V hunts radars, the F-15EX carries the most missiles, the F/A-18E does a bit of everything, the F-14D reaches furthest with its Phoenix missiles and sweeps its wings back when it speeds up, the A-10C takes hits and has the biggest gun. Every jet has a beast mode.
 - **Carrier:** the F/A-18E and F-14D start Depot raid from the catapult and end Bomber intercept with a landing. The jet comes down by itself: you only steer it through the gates. Off the path, the screen says what is wrong and which key to press, for example TOO HIGH and the down key. The third wire pays the most, and missing the ship costs nothing.
 - **Loads:** pick a size, then what it is mostly for: aircraft, the ground, or both. If a mix has too few bombs to destroy the target, you get more of them.
-- **Weapons:** one key hits aircraft, one hits the ground. The jet picks the target and the right weapon, and saves the big bombs for the shelters. Want another target? Two more keys switch to the next one.
+- **Weapons:** one key hits aircraft, one hits the ground. The jet picks the target and the right weapon, and saves the big bombs for the shelters. Want another target? H switches to the next one.
 - **Stealth:** the red rings on the display show where each radar can see you right now. Weapons under the wings and open bay doors make them grow, and hills block them. Fighters don't know where you are until a radar finds you. Kills made unseen in a stealthy jet pay extra.
 - **Missiles:** a steady turn doesn't help. When TURN flashes, throw the stick hard left or right and the missile overshoots. Another key drops flares and chaff together. Except in the A-10, full throttle outruns heat seekers fired from behind.
 - **Height:** low hides you behind terrain but puts you in range of guns. High is out of reach of guns and gives bombs more range.

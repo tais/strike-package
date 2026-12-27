@@ -16,12 +16,12 @@ const h = (html: string) => { const t = document.createElement('template'); t.in
 export const clearScreen = () => { root().replaceChildren(); };
 
 const KEYS: [string, string][] = [
-  ['Turn', '← → or A D'], ['Climb, dive', '↑ ↓ or W S'], ['Cannon', 'Space'], ['Hit aircraft', 'F or J'], ['Hit the ground', 'G or K'],
-  ['Flares and chaff', 'C or L'], ['Next aircraft', 'R or H'], ['Next ground target', 'T or U'], ['Full throttle', 'Shift'], ['Pause', 'Esc'], ['Sound on or off', 'M'], ['Radio on or off', 'V'],
+  ['Turn', 'A D'], ['Climb, dive', 'W S'], ['Full throttle', 'Shift'], ['Cannon', 'Space'], ['Hit aircraft', 'J'], ['Hit the ground', 'K'],
+  ['Flares and chaff', 'L'], ['Next target', 'H'], ['Pause', 'Esc'], ['Sound on or off', 'M'], ['Radio on or off', 'V'],
 ];
 const PAD: [string, string][] = [
   ['Turn, climb, dive', 'Left stick'], ['Cannon', 'RT'], ['Hit aircraft', 'A'], ['Hit the ground', 'X'],
-  ['Flares and chaff', 'B'], ['Next aircraft', 'RB'], ['Next ground target', 'Y'], ['Full throttle', 'LT'], ['Pause', 'Menu'],
+  ['Flares and chaff', 'B'], ['Next target', 'Y'], ['Full throttle', 'LT'], ['Pause', 'Menu'],
 ];
 
 export interface Choice { mission: string; jet: JetId; load: string; level: Level;
