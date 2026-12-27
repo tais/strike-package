@@ -80,7 +80,8 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 14. **Better models (done):** all jets, enemy aircraft, bombers, vehicles and warships rebuilt, the aircraft from measured drawings. The jet you fly has the most detail, and its weapons hang on real pylons. It costs at most about 0.2 ms a frame.
 15. **Damage you can see, tougher levels (done, needs playtesting):** engines that smoke and quit, new explosion sounds, Veteran and a harder Ace that also work in arcade mode, the camera a tenth further out, no more sound when a weapon locks, and radar warnings that beep like in a real jet. Heavy smoke from eight aircraft at once costs about 0.4 ms a frame.
 16. **Fleet attack, a wider Convoy and real missile launches (done, needs playtesting):** a sixth level with five ships that take several passes, a Convoy that crosses the attackers head-on with fighters and helicopters in the bends, Russian missiles in their own shapes that leave the launcher straight up, less shell fire in arcade mode, and calmer radio.
-17. **Next, in no fixed order:** a wingman you can send at a target, and weather.
+17. **Real gun sounds (done, needs playtesting):** cannons picked by ear, longer bursts for the A-10C, missiles and rockets that woosh, heavy hits on the jet, explosions that blast and roll with a deep boom, enemy guns you hear when they shoot at you, sharper bomb releases and carrier landings, and enemy tracers that no longer look like little missiles.
+18. **Next, in no fixed order:** a wingman you can send at a target, and weather.
 
 ## Still to settle
 

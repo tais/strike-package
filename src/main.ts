@@ -40,7 +40,7 @@ const myLoad = () => loaded(myJet().loadouts.find((l) => l.id === save.loads[sav
 const myLevel = (): Level => save.level;
 const atWar = () => (save.campaign ? save.war ?? null : null);
 const input = new Input(), sound = new Sound(), radio = new Radio();
-radio.on = !save.quiet; radio.onAir = (who, on) => sound.talk(who !== 'jet', on);
+radio.on = !save.quiet; radio.onAir = (_, on) => sound.talk(on);
 let stage: Stage, hud: Hud, chart: RouteChart;
 let world: World | null = null;
 let mode: 'briefing' | 'loading' | 'flying' | 'paused' | 'debrief' = 'briefing';
@@ -178,16 +178,16 @@ function dispatch(w: World) {
       case 'kill': if (e.points) { const q = w.entity(e.id); if (q) hud.pop(q, e.points); } break;
       case 'explosion': { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (e.bomber) sound.bomb(d); else sound.boom(e.size, d); break; }
       case 'flak': { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (d < 170) sound.boom(e.near ? 0.7 : 0.45, d * 1.6); break; }
-      case 'ignite': sound.launch(false, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z) * 0.6); break;
-      case 'launch': sound.launch(e.own, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z)); break;
+      case 'ignite': sound.launch(false, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z) * 0.6, true); break;
+      case 'launch': sound.launch(e.own, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z), e.big); break;
       case 'release': sound.release(); break;
       case 'flares': if (e.own) sound.flares(); break;
-      case 'gun': if (e.own) sound.fire(); break;
+      case 'gun': if (e.by) sound.foeGun(e.by, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z)); break;
       case 'restock': sound.restock(); break;
       case 'cat': sound.cat(); break;
       case 'trap': sound.trap(); break;
       case 'decoy': sound.release(); break;
-      case 'damage': sound.hit(); hud.hit(); break;
+      case 'damage': sound.hit(e.amount); hud.hit(); break;
       case 'flameout': sound.flameout(); break;
       case 'warn': if (e.what === 'deny' || e.what === 'empty') { sound.deny(); if (e.key) hud.deny(e.key); } break;
       case 'msg': hud.message(e.text, e.tone); break;
@@ -233,7 +233,6 @@ async function boot() {
   document.getElementById('screen')!.innerHTML = '<div class="loading">Preparing the briefing…</div>';
   try {
     stage = new Stage(view, params.has('webgl')); await stage.init();
-    stage.cook = (x, y, z, size) => { const p = world?.player; if (p) sound.boom(size, Math.hypot(x - p.x, y - p.y, z - p.z)); };
   } catch (err) {
     console.error(err); notice('This browser can’t show 3D graphics', 'The game needs WebGPU or WebGL 2. Try an up-to-date Chrome, Edge, Firefox or Safari, and check that hardware acceleration is switched on.'); return;
   }
@@ -245,7 +244,7 @@ async function boot() {
   toBriefing();
   if (import.meta.env.DEV && params.has('test')) {
     const bots = await import('../tools/bots.ts');
-    (window as any).game = { stage, fly() { sound.start(); setUp(); stage.warm(); takeOff(); }, takeoff: fly, tick, draw, save, toBriefing, finish, get world() { return world; }, get mode() { return mode; }, pilot(n: string) { pilot = n === 'veteran' ? bots.veteran() : n === 'novice' ? bots.novice(1) : null; }, setPilot(f: any) { pilot = f; } };
+    (window as any).game = { stage, sound, fly() { sound.start(); setUp(); stage.warm(); takeOff(); }, takeoff: fly, tick, draw, save, toBriefing, finish, get world() { return world; }, get mode() { return mode; }, pilot(n: string) { pilot = n === 'veteran' ? bots.veteran() : n === 'novice' ? bots.novice(1) : null; }, setPilot(f: any) { pilot = f; } };
     document.title = 'ready'; return;
   }
   last = performance.now(); stage.renderer.setAnimationLoop(frame);

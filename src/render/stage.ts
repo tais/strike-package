@@ -289,7 +289,7 @@ export class Stage {
     this.particles.update(paused ? 0 : dt, this.camera);
     this.pod.update(w, paused ? 0 : dt);
     // Blast front: a ring of bent air that runs outward and fades.
-    if (!paused && this.world) this.later = this.later.filter((b) => { if ((b.t -= dt) > 0) return true; const f = this.world!.frame, lx = f.localX(b.x, b.z), lz = f.localZ(b.x, b.z); this.blast(lx, b.y, lz, b.size, b.ground, false, true); this.cook(lx, b.y, lz, b.size); return false; });
+    if (!paused && this.world) this.later = this.later.filter((b) => { if ((b.t -= dt) > 0) return true; const f = this.world!.frame, lx = f.localX(b.x, b.z), lz = f.localZ(b.x, b.z); this.blast(lx, b.y, lz, b.size, b.ground, false, true); return false; });
     const R = this.ring; R.age += paused ? 0 : dt; this.air.time.value = t % 100;
     if (R.age < 0.55) { V.copy(R.at).project(this.camera); this.air.ring.value.set(V.x * 0.5 + 0.5, 0.5 - V.y * 0.5, R.age * 0.62 * R.size, (1 - R.age / 0.55) * R.size); } else this.air.ring.value.w = 0;
   }
@@ -563,12 +563,15 @@ export class Stage {
   private drawBullets() {
     const w = this.world!;
     for (const b of w.bullets) {
-      const k = b.own ? 0.021 : 0.03;
+      const k = 0.021;
       const a = Math.abs((b.x * 7.3 + b.life * 311) % 1);
       if (b.own && a > 0.55 && b.life < 0.55) continue;
       if (b.own) this.particles.streak(b.x, b.y, b.z, b.x - b.vx * k, b.y - b.vy * k, b.z - b.vz * k, 0.42, 4.6, 2.9, 1.3, 1);
       else if (b.at !== undefined) { const q = b.heavy ? 0.03 : 0.018, c = b.own ? 1 : 0; this.particles.streak(b.x, b.y, b.z, b.x - b.vx * q, b.y - b.vy * q, b.z - b.vz * q, b.heavy ? 0.9 : 0.42, c ? 1.4 : 4.6, c ? 4.2 : 2.2, c ? 1.5 : 0.8, 1); }
-      else { this.particles.streak(b.x, b.y, b.z, b.x - b.vx * k, b.y - b.vy * k, b.z - b.vz * k, 0.85, 1.2, 4.6, 1.5, 1); this.particles.streak(b.x + b.vx * 0.004, b.y, b.z + b.vz * 0.004, b.x - b.vx * 0.006, b.y, b.z - b.vz * 0.006, 1.5, 1.6, 4, 1.8, 0.7); }
+      else {
+        // Shot at you: green, as Russian tracers are. Long and thin with a white-hot front. A short, thick one with a glow on its nose looked like a little missile.
+        this.particles.streak(b.x, b.y, b.z, b.x - b.vx * 0.055, b.y - b.vy * 0.055, b.z - b.vz * 0.055, 0.42, 0.9, 3.8, 1.2, 0.8); this.particles.streak(b.x + b.vx * 0.003, b.y + b.vy * 0.003, b.z + b.vz * 0.003, b.x - b.vx * 0.02, b.y - b.vy * 0.02, b.z - b.vz * 0.02, 0.56, 3.4, 5.6, 2.8, 1);
+      }
     }
   }
 
@@ -629,8 +632,7 @@ export class Stage {
 
   // ------------------------------------------------------------------ events
 
-  /** Called for every smaller bang that follows a big one, so it can be heard as well. */
-  cook: (x: number, y: number, z: number, size: number) => void = () => {};
+  /** Smaller bangs that follow a big one. Only to look at: with a sound of their own, one explosion was heard as two or more. */
   private later: { t: number; x: number; y: number; z: number; size: number; ground: boolean }[] = [];
 
   /** Flash, then fire that rolls outward and cools into smoke, with whatever was hit thrown out in fingers. `s` runs from 0.5 for a man to about 4 for a Tu-160. */

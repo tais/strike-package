@@ -4,7 +4,7 @@
   "m61": { "name": "M61A1", "short": "20 MM", "label": "20 mm cannon", "kind": "gun", "costK": 0.05,
     "rate": 100, "speed": 620, "life": 0.62, "damage": 16, "spinUp": 0.1, "burst": 14, "rest": 0.24, "range": 310 },
   "gau8": { "name": "GAU-8/A", "short": "30 MM", "label": "30 mm cannon", "kind": "gun", "costK": 0.14,
-    "rate": 65, "speed": 660, "life": 0.72, "damage": 42, "spinUp": 0.12, "burst": 20, "rest": 0.22, "range": 390 },
+    "rate": 65, "speed": 660, "life": 0.72, "damage": 42, "spinUp": 0.12, "burst": 55, "rest": 0.6, "range": 390 },
 
   "aim120": { "name": "AIM-120D", "short": "AIM-120", "label": "Long-range radar missile", "kind": "aam", "seeker": "radar", "costK": 1100,
     "range": 640, "cone": 42, "lockTime": 0.6, "speed": 350, "burn": 1.6, "turn": 2.8, "life": 5.0, "damage": 130, "fuse": 11 },

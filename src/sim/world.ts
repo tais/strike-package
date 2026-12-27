@@ -27,12 +27,12 @@ export const idleInput = (): PlayerInput => ({
 export type SimEvent =
   | { type: 'explosion'; x: number; y: number; z: number; size: number; ground: boolean; water: boolean; /** One of the bombs in a bomber's string. */ bomber?: boolean }
   | { type: 'hit'; x: number; y: number; z: number; water: boolean; metal: boolean }
-  | { type: 'launch'; x: number; y: number; z: number; own: boolean; seeker: string }
+  | { type: 'launch'; x: number; y: number; z: number; own: boolean; seeker: string; /** A real missile, and not a rocket or something small. */ big?: boolean }
   /** The motor of a missile that was popped straight up lights in the air. */
   | { type: 'ignite'; x: number; y: number; z: number }
   | { type: 'release'; weapon: string }
   | { type: 'flares'; x: number; y: number; z: number; vx: number; vz: number; own: boolean }
-  | { type: 'gun'; own: boolean; x: number; y: number; z: number }
+  | { type: 'gun'; own: boolean; x: number; y: number; z: number; /** What kind of enemy shoots, and only when it shoots at you. */ by?: string }
   | { type: 'kill'; id: number; kind: EnemyKind; points: number }
   | { type: 'damage'; amount: number }
   | { type: 'flameout'; left: boolean }
@@ -401,7 +401,7 @@ export class World {
       if (e.timer >= S.launch) {
         e.state = 'home'; e.timer = 0;
         const m = this.spawnLocal({ kind: 'asm', x: e.x, s: -e.z + 10, alt: 0 }); m.y = e.y - 6; m.vz = e.vz; m.vx = e.vx * 0.3; m.heading = 0; m.state = 'fall';
-        this.events.push({ type: 'launch', x: m.x, y: m.y, z: m.z, own: false, seeker: 'ship' }); this.say('Missile away, heading for the fleet!', 'bad');
+        this.events.push({ type: 'launch', x: m.x, y: m.y, z: m.z, own: false, seeker: 'ship', big: true }); this.say('Missile away, heading for the fleet!', 'bad');
         // With its load gone a strike jet is a fighter again, and it knows where you are.
         if (small && p.alive && p.air.target !== e.id) { e.hunts = this.time + 16; e.state = 'extend'; e.timer = 0; e.cool = 3; e.ammo = 2; }
       }
@@ -924,7 +924,7 @@ export class World {
       const spot = this.pickSpot(e), at = spot ? aboard(e, ...spot) : [e.x, e.z], to = { x: at[0] + e.vx * lead, y: e.ship ? HULLS[e.kind]!.deck * HULLS[e.kind]!.scale : e.y + (e.def.hardened ? 4 : 0), z: at[1] + e.vz * lead };
       this.bombs.push({ id: this.nextId++, weapon: id, x: p.x, y: p.y - 2, z: p.z, from: { x: p.x, y: p.y - 2, z: p.z }, to, t: 0, time, vx: 0, vy: 0, vz: -1, done: false, follow: tracks && Math.hypot(e.vx, e.vz) > 1 ? e.id : -1, spot });
     } else {
-      this.events.push({ type: 'launch', x: p.x, y: p.y, z: p.z, own: true, seeker: w.seeker! });
+      this.events.push({ type: 'launch', x: p.x, y: p.y, z: p.z, own: true, seeker: w.seeker!, big: id !== 'agr20' });
       this.missiles.push({
         id: this.nextId++, own: true, weapon: id, seeker: w.seeker!, x: p.x, y: p.y - 2.5, z: p.z,
         dir: { x: p.vx / 300, y: -0.05, z: -1 }, speed: this.scroll + 30, peak: w.speed, turn: w.turn!, burn: w.burn!, life: w.life!, age: 0,
@@ -1510,7 +1510,7 @@ export class World {
     const l = Math.hypot(dx, dy, dz) || 1;
     dx = dx / l + (this.rng() - 0.5) * 2 * err; dy = dy / l + (this.rng() - 0.5) * 2 * err; dz = dz / l + (this.rng() - 0.5) * 2 * err;
     this.bullets.push({ ...o, vx: dx * speed, vy: dy * speed, vz: dz * speed, life: 1.15, own: false, damage, heavy: false });
-    this.events.push({ type: 'gun', own: false, ...o });
+    this.events.push({ type: 'gun', own: false, by: (e as Partial<Entity>).kind ?? 'ship', ...o });
   }
 
   private stepHeli(e: Entity, dt: number) {
