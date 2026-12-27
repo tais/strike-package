@@ -5,40 +5,40 @@
   "look": "north",
   "setting": "Morning, northern sea",
   "placed": "map",
-  "goal": {"hud": "SHIPS", "one": "Ship sunk.", "all": "All of them are going down. Great work.", "missed": "Their fleet got its missiles away", "won": "Their fleet is at the bottom", "tip": "You only move in once the ships on the outside have sunk. Shoot down the missiles they launch, or the time runs out."},
+  "goal": {"hud": "SHIPS", "one": "Ship sunk.", "all": "All of them are going down. Great work.", "missed": "Their fleet got its missiles away", "won": "Their fleet is at the bottom", "tip": "The cruiser and the submarine launch as you come in on them. Shoot the missile down first, then drop your bombs."},
   "suits": "Made for the F/A-18E. Bring weapons for the ground; every bomb counts here.",
   "mix": "ground",
-  "length": 26801,
+  "length": 11788,
   "seed": 71,
   "bonusK": 3000,
   "pay": 0.5,
   "fleet": 4,
   "tough": 0.85,
-  "briefing": "Their whole northern fleet is at sea: a carrier, a battlecruiser, two destroyers and a missile submarine that can't dive. Work from the outside in: first the destroyers, then the cruiser and the submarine, then the carrier. Every run goes straight over one ship, and you come back until it has sunk. The cruiser and the submarine launch at our own fleet, which survives three hits, not four.",
+  "briefing": "Their northern fleet is at sea: a carrier, a battlecruiser, two destroyers and a missile submarine that can't dive. Work from the outside in, two ships on every pass, and come back until they have sunk. The carrier goes last. The cruiser and the submarine launch at our own fleet as you come in on them. It survives three hits, not four.",
   "route": {
     "turns": [],
     "start": 1500,
     "laps": [
-      {"r": 700, "out": 650},
-      {"r": 700, "out": 650, "text": "Destroyers down. Moving in on the cruiser and the submarine."},
-      {"r": 700, "out": 650, "text": "Now for the carrier."}
+      {"r": 440, "out": 240},
+      {"r": 440, "out": 240, "text": "Destroyers down. Moving in on the cruiser and the submarine."},
+      {"r": 440, "out": 240, "text": "Now for the carrier."}
     ]
   },
   "terrain": {"kind": "sea", "map": true, "islands": []},
-  "center": {"x": -726, "s": 1700},
+  "center": {"x": -726, "s": 1875},
   "labels": [
-    {"text": "Carrier", "x": -726, "s": 1700, "target": true},
-    {"text": "Battlecruiser", "x": -786, "s": 2240},
-    {"text": "Submarine", "x": -666, "s": 1220}
+    {"text": "Carrier", "x": -726, "s": 1875, "target": true},
+    {"text": "Battlecruiser", "x": -1366, "s": 2250},
+    {"text": "Submarine", "x": -1366, "s": 1500}
   ],
   "spawns": [
     {"kind": "udaloy", "x": -86, "s": 1500, "primary": true, "stage": 0},
-    {"kind": "udaloy", "x": -1366, "s": 1500, "primary": true, "stage": 0},
-    {"kind": "kirov", "x": -786, "s": 2240, "primary": true, "stage": 1},
-    {"kind": "oscar", "x": -666, "s": 1220, "primary": true, "stage": 1},
-    {"kind": "kuznetsov", "x": -726, "s": 1700, "primary": true, "stage": 2}
+    {"kind": "udaloy", "x": -86, "s": 2250, "primary": true, "stage": 0},
+    {"kind": "kirov", "x": -1366, "s": 2250, "primary": true, "stage": 1},
+    {"kind": "oscar", "x": -1366, "s": 1500, "primary": true, "stage": 1},
+    {"kind": "kuznetsov", "x": -726, "s": 1875, "primary": true, "stage": 2}
   ],
-  "launches": {"first": 215, "every": 95},
+  "launches": {"every": 14},
   "flights": {"every": 34, "most": 2},
   "hunters": [
     {"hind": 2, "flanker": 0, "text": "Helicopters ahead, coming for you"},
@@ -51,16 +51,16 @@
     {"kind": "flanker", "x": -70, "s": 0, "alt": 100}
   ],
   "tankers": [
-    {"x": 30, "s": 4664, "y": 120},
-    {"x": 30, "s": 9538, "y": 120},
-    {"x": 30, "s": 14809, "y": 120},
-    {"x": 30, "s": 20033, "y": 120},
-    {"x": 30, "s": 25401, "y": 120},
-    {"x": 30, "s": 30698, "y": 120},
-    {"x": 30, "s": 35995, "y": 120},
-    {"x": 30, "s": 41292, "y": 120},
-    {"x": 30, "s": 46589, "y": 120},
-    {"x": 30, "s": 51886, "y": 120}
+    {"x": 30, "s": 4161, "y": 120},
+    {"x": 30, "s": 7600, "y": 120},
+    {"x": 30, "s": 10898, "y": 120},
+    {"x": 30, "s": 14123, "y": 120},
+    {"x": 30, "s": 17348, "y": 120},
+    {"x": 30, "s": 20573, "y": 120},
+    {"x": 30, "s": 23798, "y": 120},
+    {"x": 30, "s": 27023, "y": 120},
+    {"x": 30, "s": 30248, "y": 120},
+    {"x": 30, "s": 33473, "y": 120}
   ],
   "roads": [],
   "towns": []

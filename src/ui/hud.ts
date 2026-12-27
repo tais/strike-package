@@ -110,7 +110,7 @@ export class Hud {
       // The big ones take several hits, so show how far along they are.
       if ((e.slot || e.ship) && !off && e.def.hp >= 200 && e.hp < w.full(e)) { const W = 34 * k; c.fillStyle = 'rgba(6,14,18,0.6)'; c.fillRect(x - W / 2 - k, y + s + 4 * k, W + 2 * k, 6 * k); c.fillStyle = AMBER; c.fillRect(x - W / 2, y + s + 5 * k, W * clamp(e.hp / w.full(e), 0, 1), 4 * k); }
       // A ship that is about to launch at our fleet.
-      if (e.ship && e.ship.launch <= 30 && !off) this.text(`LAUNCH ${Math.ceil(Math.max(0, e.ship.launch))}`, x, y - s - 7 * k, 12, hurry(e.ship.launch), 'center', true);
+      if (e.ship && e.ship.launch <= 30 && !off) this.text(`LAUNCH ${Math.ceil(Math.max(0, e.ship.launch))}`, clamp(x, 40 * k, this.w - 40 * k), y - s - 7 * k, 12, hurry(e.ship.launch), 'center', true);
       if (!aim) { if ((off && !full) || (!off && e.primary) || asm) this.text(e.def.short, tx, y + 4 * k, 10, col); continue; }
       if (aim.lock > 0 && !off) { c.save(); c.translate(x, y); c.rotate(Math.PI / 4); const q = s * (1.9 - aim.lock * 0.95); c.strokeStyle = locked ? WHITE : DIM; c.strokeRect(-q / 2, -q / 2, q, q); c.restore(); }
       this.text(e.def.short, tx, y - 5 * k, 11, col, 'left', true);
@@ -404,7 +404,7 @@ export class Hud {
       else { c.strokeStyle = G; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(bx + 9 * k, y + 3 * k); c.lineTo(bx + 13 * k, y + 7 * k); c.lineTo(bx + 20 * k, y); c.stroke(); }
     }
     const inbound = w.entities.some((e) => e.kind === 'asm' && !e.dead);
-    this.text(inbound ? 'MISSILE AWAY' : !n ? 'NO LAUNCHERS LEFT' : `LAUNCH IN ${Math.floor(first / 60)}:${String(Math.floor(first % 60)).padStart(2, '0')}`, q + 8 * k, y + 8 * k, 12.5, inbound ? RED : n ? hurry(first) : G, 'left', n > 0);
+    this.text(inbound ? 'MISSILE AWAY' : !n ? 'NO LAUNCHERS LEFT' : first < 60 ? `LAUNCH IN ${Math.ceil(first)}` : `${n} LAUNCHER${n > 1 ? 'S' : ''} LEFT`, q + 8 * k, y + 8 * k, 12.5, inbound ? RED : n ? hurry(first) : G, 'left', n > 0);
     this.text('FLEET', q + 176 * k, y + 8 * k, 12.5, DIM);
     for (let i = 0; i < w.tally.convoy; i++) { c.fillStyle = i < w.tally.saved ? BLUE : FAINT; c.fillRect(q + (226 + i * 23) * k, y - 1 * k, 18 * k, 9 * k); }
     this.soon(y);

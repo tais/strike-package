@@ -27,7 +27,7 @@ export class RouteChart {
     // The bearing that points right on the paper.
     const loop = m.placed === 'map', right = t.kind === 'valley' ? (t.heading * Math.PI) / 180 : m.route.laps ? 0 : loop ? (-24 * Math.PI) / 180 : Math.atan2(b.x - a.x, -(b.z - a.z)), turn = right - Math.PI / 2;
     this.c = Math.cos(turn); this.q = Math.sin(turn); this.k = 1; this.ox = this.oy = 0;
-    const edge = m.route.laps ? 110 : loop ? 420 : 600; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    const edge = m.route.laps ? 240 : loop ? 420 : 600; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let s = 0; s <= end; s += 60) { const p = route.at(s), x = this.X(p.x, p.z), y = this.Y(p.x, p.z); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y - edge); y1 = Math.max(y1, y + edge); }
     if (loop) { x0 -= edge; x1 += edge; }
     this.k = Math.min(W / (x1 - x0), H / (y1 - y0)); this.ox = W / 2 - (this.k * (x0 + x1)) / 2; this.oy = H / 2 - (this.k * (y0 + y1)) / 2;
@@ -100,6 +100,8 @@ export class RouteChart {
     if (m.route.loop || m.route.laps) for (const t of route.legs) { if (Math.abs(t.k * (t.s1 - t.s0)) < 1.2 || t.s1 > m.length) continue; const s = (t.s0 + t.s1) / 2, a = route.at(s - 40), b = route.at(s + 40); arrow(X(a.x, a.z), Y(a.x, a.z), X(b.x, b.z), Y(b.x, b.z), INK, 5); }
     // Tanker meeting points for this load.
     for (const q of tankerSpots(m, load)) {
+      // In an attack in stages only the first passes are drawn, so only the tankers on those.
+      if (m.route.laps && q.s > m.length) continue;
       const p = route.toMap(q.x, q.s), a = p.h - Math.atan2(this.q, this.c); c.save(); c.translate(X(p.x, p.z), Y(p.x, p.z)); c.rotate(a - Math.PI / 2);
       c.strokeStyle = '#f0ead6'; c.lineWidth = 8; c.fillStyle = '#1d5fa8'; c.beginPath(); c.moveTo(16, 0); c.lineTo(-9, -13); c.lineTo(-3, 0); c.lineTo(-9, 13); c.closePath(); c.stroke(); c.fill(); c.restore();
     }
@@ -117,6 +119,6 @@ export class RouteChart {
     // North.
     const nx = W - 82, ny = 76, dx = -this.q, dy = -this.c; arrow(nx - dx * 26, ny - dy * 26, nx + dx * 26, ny + dy * 26, PALE, 4); lab('N', nx + dx * 40, ny + dy * 40 + 9, PALE);
     const rings = `With ${load.name.toLowerCase()}, enemy radar rings are ${load.signature > 0.1 ? 'large' : 'small, with gaps between them'}.`;
-    this.el.setAttribute('aria-label', `Map of ${m.name}. ${m.kind === 'intercept' ? `${m.briefing} Red arrows show the seven raids.` : m.kind === 'ships' ? `${m.briefing} The route is a series of attack runs, each straight over one ship, with wide turns in between.` : raid ? `${m.briefing}${m.attacks ? ' Red arrows show where fighters come for them.' : ''} ${rings}` : 'The route flies a figure of eight over the convoy, and red arrows show where the enemy comes from.'} ${tankerSpots(m, load).length} tanker drones on the way.`);
+    this.el.setAttribute('aria-label', `Map of ${m.name}. ${m.kind === 'intercept' ? `${m.briefing} Red arrows show the seven raids.` : m.kind === 'ships' ? `${m.briefing} The route is a series of attack runs, each straight over one or two ships, with wide turns in between.` : raid ? `${m.briefing}${m.attacks ? ' Red arrows show where fighters come for them.' : ''} ${rings}` : 'The route flies a figure of eight over the convoy, and red arrows show where the enemy comes from.'} ${tankerSpots(m, load).length} tanker drones on the way.`);
   }
 }

@@ -30,7 +30,9 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 - Money only counts in the campaign. It starts with a basic jet, the F-16V, and the rest is unlocked by flying. Won missions can be flown again, and a harder level pays more. Pods, tanks and engines are paid at takeoff and handed back for the full price, so trying things out is free. What weapons and repairs cost is shown, never charged: paying for them made good flying a loss.
 - Everywhere else every jet and extra is free. Beast mode is never locked behind money.
 - The route can bend and loop. The simulation keeps thinking in "ahead" and "to the side", and turns those axes over the map.
-- Fleet attack goes in stages, and every pass is an attack run straight over one ship that is still afloat. In between, the jet sweeps around in one wide, fast turn, out of their range.
+- Fleet attack goes in stages, and every pass is an attack run straight over ships that are still afloat, two in line where it can. In between, the jet sweeps around in one wide, fast turn, out of their range, and is back within about 17 seconds.
+- Missiles at our own fleet are only launched right in front of the jet. Launched far away there was nothing you could do about them.
+- The menus fit in the window without scrolling, from about 900 by 600 pixels.
 - An engine below half its health has no afterburner. With two engines the other one still gives a smaller boost.
 - The ships' gatling guns spray: plenty of tracer, few hits.
 - The warning beeps come before the voices. Calls have a pause between them.

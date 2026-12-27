@@ -109,8 +109,8 @@ export interface MissionDef {
   center?: { x: number; s: number }; waves?: Wave[];
   /** On a route that circles: who waits in each bend for the jet itself, one group after the other and then from the start again. */
   hunters?: { hind: number; flanker: number; text: string }[];
-  /** For an attack on ships: the seconds until the first of them launches at our own fleet and between two launches of the same ship, */
-  launches?: { first: number; every: number };
+  /** For an attack on ships: the cruiser and the submarine launch at our own fleet as you come in on them, with at least so many seconds in between, */
+  launches?: { every: number };
   /** how often the carrier sends up a fighter and how many are in the air at once, and how much more the ships can take than usual. */
   flights?: { every: number; most: number }; tough?: number;
   /** For an intercept: the raids, and how many hits the fleet can take. */

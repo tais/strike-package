@@ -30,6 +30,17 @@ export interface Choice { mission: string; jet: JetId; load: string; level: Leve
   mix?: Mix }
 const MIX: Record<Mix, string> = { air: 'Mostly air', even: 'Mixed', ground: 'Mostly ground' };
 
+/**
+ * The menu has to fit in the window without scrolling. A low window gets a tighter layout from the style sheet, and this makes it as
+ * large as fits: the lower or narrower the window, the smaller. It goes by the size of the window only, with room for the longest
+ * texts, so nothing changes size when you pick another level.
+ */
+export function fitMenu() {
+  const el = document.querySelector<HTMLElement>('.sheet'), W = innerWidth, H = innerHeight; if (!el) return;
+  el.style.zoom = W < 900 || H > 1060 ? '' : `${Math.max(0.7, Math.min(1.12, H / 770, W > 1180 ? (H + 0.58 * W) / 1650 : (H + 0.6 * W) / 1725)).toFixed(3)}`;
+}
+addEventListener('resize', fitMenu);
+
 /** `war` is set while playing the campaign; without it every mission stands on its own. */
 /** `best` is set in arcade mode: the best score on each level. */
 export type Mode = 'campaign' | 'single' | 'arcade';
@@ -48,7 +59,7 @@ export function briefing(o: { war: War | null; best: Record<string, number> | nu
         ${war ? `<div class="theatre" role="radiogroup" aria-label="Mission"><canvas aria-hidden="true"></canvas><span style="left:${HOME[0] * 100}%;top:${HOME[1] * 100}%">Carrier</span>
           ${campaignMissions().map((m) => { const done = again(war, m.id); return `<label class="${done ? 'done' : m.id === LAST ? 'last' : ''}" style="left:${PINS[m.id][0] * 100}%;top:${PINS[m.id][1] * 100}%"><input type="radio" name="mission" value="${m.id}" ${m.id === choice.mission ? 'checked' : ''}><b>${done ? '✓ ' : ''}${m.name}</b>${done ? '<span class="hide">, won</span>' : ''}</label>`; }).join('')}</div>`
         : `<div class="levels" role="radiogroup" aria-label="Level">${Object.values(MISSIONS).map((m) => `<label><input type="radio" name="mission" value="${m.id}" ${m.id === choice.mission ? 'checked' : ''}><b>${m.name}</b><i>${best?.[m.id] ? `Best ${best[m.id].toLocaleString('en-US')}` : m.setting}</i><span>${m.briefing}</span><em>${best ? 'Far more enemies and three times the weapons. Played for points.' : m.suits}</em></label>`).join('')}</div>`}
-        <figure class="chart"><figcaption></figcaption>${war ? '<div class="task"></div>' : ''}</figure>
+        <figure class="chart"><figcaption></figcaption><div class="task ${war ? '' : 'twin'}"></div></figure>
       </section>
       <section class="hangar">
         <div class="tabs" role="radiogroup" aria-label="Jet">${ids.map((id) => `<label><input type="radio" name="jet" value="${id}" ${id === choice.jet ? 'checked' : ''} ${flyable(war, id) ? '' : 'disabled'}><b>${JETS[id].name}</b><span>${!war ? JETS[id].role : !war.jets[id] ? 'None left' : save.jets.includes(id) ? `${war.jets[id]} left` : `Unlock: $${JETS[id].priceK / 1000}M`}</span></label>`).join('')}</div>
@@ -56,7 +67,7 @@ export function briefing(o: { war: War | null; best: Record<string, number> | nu
         <p class="style"></p><dl class="bars"></dl>
       </section>
       <section><h2>Weapons</h2><div class="seg mix" role="radiogroup" aria-label="Mostly for aircraft or for the ground"></div><div class="loads" role="radiogroup" aria-label="Weapons"></div></section>
-      <section><h2>Extras</h2><div class="extras"></div><p class="note built"></p></section>
+      <section class="extras-box"><h2>Extras</h2><div class="extras"></div><p class="note built"></p></section>
       <section class="go"><div><h2>Pilot level</h2><div class="seg level" role="radiogroup" aria-label="Pilot level">
         ${ORDER.map((l) => `<label><input type="radio" name="level" value="${l}" ${choice.level === l ? 'checked' : ''}>${LEVELS[l].name}</label>`).join('')}</div></div>
         <p class="note" data-level></p><p class="note owe" aria-live="polite"></p><button type="submit">Fly mission</button></section>
@@ -89,13 +100,15 @@ export function briefing(o: { war: War | null; best: Record<string, number> | nu
     chart.draw(m, l);
     portrait(makePlayerJet(choice.jet, l, extras, !!best).root, q<HTMLCanvasElement>('.portrait'));
     q('.portrait').setAttribute('aria-label', `${j.name} carrying ${Object.entries(l.stores).map(([k, n]) => `${n} ${WEAPONS[k].name}`).join(', ')}`);
+    // In a low window the text stands under the map, where there is room, instead of in the list of levels.
+    if (!war) q('.task').innerHTML = `<p>${m.briefing}</p><p class="suits">${best ? 'Far more enemies and three times the weapons. Played for points.' : m.suits}</p>`;
     if (war) { drawTheatre(q<HTMLCanvasElement>('.theatre canvas'), war, choice.mission); q('.task').innerHTML = `<h2>${m.name}<i>${m.setting}</i></h2><p>${m.briefing} ${m.suits}</p><p class="gain">${again(war, m.id) ? 'Won. Fly it again for money: it takes no day, and they are back at full strength. A jet you lose is still lost.' : GAIN[m.id].before}</p>`; owe(); }
     q('.style').textContent = j.style;
     const bar = (name: string, v: number) => `<div><dt>${name}</dt><dd><i style="width:${Math.round(Math.max(0.04, Math.min(1, v)) * 100)}%"></i></dd></div>`;
     q('.bars').innerHTML = bar('Stealth', stealth(l.signature)) + bar('Speed', (j.afterburner - 60) / 135) + bar('Turning', ((j.lateral / 122) * (0.14 / j.response) ** 0.5 / (1 + l.drag)) ** 1.6) + bar('Toughness', j.hull / 215) + bar('Cannon', (j.gunRounds / WEAPONS[j.gun].burst!) / 60);
     q('figcaption').innerHTML = m.kind === 'intercept' ? '<span>Red arrows: the raids, flying toward the fleet. Blue: tankers.</span><span>Every bomber launches when its countdown ends.</span>'
       : m.kind === 'defend' ? '<span>Red arrows: where they come from. Blue: tankers.</span><span>The route circles by itself. You move left and right of it.</span>'
-      : m.kind === 'ships' ? '<span>Pink triangles: their ships. Red rings: where their radar sees you with this load. Blue: tankers.</span><span>Every line over a ship is an attack run. You move left and right of it.</span>'
+      : m.kind === 'ships' ? '<span>Pink triangles: their ships. Red rings: where their radar sees you with this load. Blue: tankers.</span><span>Every line over the ships is an attack run. You move left and right of it.</span>'
       : m.kind === 'escort' ? '<span>Red arrows: fighters after the bombers. Red rings: missile sites that see you with this load. Blue: tankers.</span><span>The sites fire at the bombers when they can’t see you.</span>'
       : `<span>Red rings: where long-range radar sees you with this load. Blue: tankers.</span><span>${l.signature > 0.1 ? 'Stay low behind the hills to get inside them.' : 'Slip between them. They grow while your bay doors are open.'}</span>`;
     q('[data-level]').textContent = (choice.level === 'training' ? `Hits do a quarter of the damage, with tips as you fly.${m.kind === 'intercept' ? ' Bombers take longer to launch.' : m.kind === 'ships' ? ' Ships sink sooner and take longer to launch.' : ''}` : choice.level === 'veteran' ? 'Full damage, more fighters, and crews that react faster.' : choice.level === 'ace' ? 'Hits do a quarter more damage. The most fighters and missile sites, and crews that hardly miss a beat.' : 'Full damage. A few missile hits will bring you down.')
@@ -125,7 +138,7 @@ export function briefing(o: { war: War | null; best: Record<string, number> | nu
   });
   el.querySelector('[data-over]')?.addEventListener('click', (e) => { const b = e.currentTarget as HTMLElement; if (b.dataset.over) o.onReset(); else { b.dataset.over = 'sure'; b.textContent = 'Sure? You lose your jets, extras and money'; } });
   q('form').addEventListener('submit', (e) => { e.preventDefault(); const b = q<HTMLButtonElement>('button[type=submit]'); if (b.disabled) return; b.disabled = true; b.textContent = 'Taking off…'; o.onFly({ ...choice }); });
-  root().replaceChildren(el); root().scrollTop = 0; listLoads(); listExtras(); refresh();
+  root().replaceChildren(el); fitMenu(); root().scrollTop = 0; listLoads(); listExtras(); refresh();
   q<HTMLButtonElement>('button[type=submit]').focus({ preventScroll: true });
 }
 

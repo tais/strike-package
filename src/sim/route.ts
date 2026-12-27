@@ -1,4 +1,4 @@
-import { wrapAngle } from './math.ts';
+import { clamp, wrapAngle } from './math.ts';
 
 /** A bend in the route: where it starts, how far it turns (degrees, right is positive) and its radius. */
 export interface Turn { s: number; angle: number; r: number }
@@ -40,6 +40,8 @@ export class Route {
   bend(s: number) { const f = this.fold(s); return this.leg(f).k; }
   /** Whether the jet hurries here: with nothing to shoot at in a tight turn, it opens the throttle and sweeps around. */
   fast(s: number) { return !!this.loop && this.bend(s + 110) !== 0; }
+  /** Whether it bends here because there is nothing to attack: the place for fighters and helicopters to come for the jet itself. */
+  turning(s: number) { return this.bend(s) !== 0; }
   /** From distance and offset to the map. */
   toMap(u: number, s: number): Spot { const p = this.at(s); return { x: p.x + Math.cos(p.h) * u, z: p.z + Math.sin(p.h) * u, h: p.h }; }
 
@@ -71,15 +73,17 @@ export class Route {
 export interface Lap { r: number; out: number; text?: string }
 /** Something to attack: its stage, and where on the map it will be in so many seconds. */
 export interface Aim { id: number; stage: number; at(t: number): [number, number] }
-/** One attack run: a straight that starts at `s`, passes over its target at `over` and ends at `out`, where the turn to the next run begins. */
-interface Run { s: number; over: number; out: number; aim: number; lap: number; /** The turn behind it has been settled. */ set: boolean }
+/** One attack run: a straight that starts at `s` and passes over its target at `over`. The turn to the next run begins at `out`. */
+interface Run { s: number; over: number; out: number; aim: number; lap: number; /** It goes straight on from the last run, without a turnaround. */ on: boolean; /** The turn behind it has been settled, and how sharp that is. */ set: boolean; k: number }
 
-/** How long a run at a target has to be at least, and how far it keeps from ships whose turn has not come. */
-const RUN_IN = 1000, CLEAR = 560;
+/** How long a run at a target has to be at least, how far it keeps from ships whose turn has not come, and how soon behind a target it can bend to the next. */
+const RUN_IN = 520, CLEAR = 560, PAST = 110;
+/** A pair is two ships that lie in line, at most so far off and so far apart, so that one pass covers both. */
+const LINE = 0.5, PAIR = [400, 1300];
 
 /**
- * A route of attack runs: straight over a target, on until out of range, around, and back over the next one. The turn is only
- * settled once the target has been passed, or has sunk, so every run leads to something that is still afloat.
+ * A route of attack runs: straight over a target, on to the next one if that lies ahead, and otherwise around and back. The turn
+ * is only settled once the target has been passed, or has sunk, so every run leads to something that is still afloat.
  */
 export class Rounds extends Route {
   readonly laps: Lap[]; readonly runs: Run[] = []; aims: Aim[] = [];
@@ -87,14 +91,19 @@ export class Rounds extends Route {
   lap = 0;
   /** Speed of the jet, to meet a moving target. */
   pace = 90;
+  /** A slow jet turns tighter, or it would be on its way for ever. */
+  tight = 1;
   constructor(laps: Lap[], start: number) {
-    super([], 0); this.laps = laps; this.runs.push({ s: 0, over: start, out: start + laps[0].out, aim: -1, lap: 0, set: false }); this.draw(this.runs[0].out, 0);
+    super([], 0); this.laps = laps; this.runs.push({ s: 0, over: start, out: start + PAST, aim: -1, lap: 0, on: false, set: false, k: 0 }); this.draw(this.runs[0].out, 0);
   }
   /** Which run a point of the line belongs to; the turn behind a run still counts as that run. */
   run(s: number) { let i = this.runs.length - 1; while (i && this.runs[i].s > s) i--; return i; }
+  /** The runs that begin behind a turnaround. */
+  passes() { return this.runs.filter((h) => !h.on); }
 
-  /** From just behind the target until the next run begins. */
-  fast(s: number) { const i = this.run(s), n = this.runs[i + 1]; return s > this.runs[i].over + 250 && (!n || s < n.s - 260); }
+  /** From just behind the last ship of a pass until the next pass begins. */
+  fast(s: number) { const i = this.run(s), n = this.runs[i + 1]; return s > this.runs[i].over + 160 && (!n || (!n.on && s < n.s - 100)); }
+  turning(s: number) { const i = this.run(s), n = this.runs[i + 1]; return !!n && !n.on && s > this.runs[i].out; }
 
   /** Plans on from distance `s`, with what is still afloat. */
   plan(s: number, aims: Aim[]) {
@@ -103,48 +112,56 @@ export class Rounds extends Route {
     const i = this.run(s), h = this.runs[i], n = this.runs[i + 1], afloat = (id: number) => aims.some((a) => a.id === id);
     // Halfway around, with the next target gone already: the turn goes on to another one.
     if (s > h.out) { if (n && !afloat(n.aim)) this.redo(i, s, s + 40, true); }
-    // Nothing left to fly over on this run, so it turns as soon as that gives a good run at the next.
-    else if (!afloat(h.aim)) { if (!(h.set && n && afloat(n.aim)) && s + 60 < h.out) this.redo(i, s, Math.max(s + 60, 700), false); }
-    else if (s > h.over && !h.set) this.redo(i, s, h.over + this.laps[h.lap].out, false);
+    // Nothing left to fly over on this run, so it goes for the next one as soon as that gives a good run.
+    else if (!afloat(h.aim)) { if (!(h.set && n && afloat(n.aim)) && s + 60 < h.out) this.redo(i, s, Math.max(s + 60, 700), false, 0); }
+    else if (s > h.over && !h.set) this.redo(i, s, h.over + PAST, false);
     while (this.runs.length - this.run(s) < 4) this.add(s);
   }
   /** The target straight ahead at the start, if there is one. */
-  private first() { const near = [...this.aims].sort((a, b) => Math.abs(a.at(18)[0]) - Math.abs(b.at(18)[0]))[0]; return near.stage === this.lap && Math.abs(near.at(18)[0]) < 150 ? near.id : -1; }
+  private first() { const near = [...this.aims].sort((a, b) => Math.abs(a.at(18)[0]) - Math.abs(b.at(18)[0]) || b.at(18)[1] - a.at(18)[1])[0]; return near.stage === this.lap && Math.abs(near.at(18)[0]) < 150 ? near.id : -1; }
 
   /** Takes the line away from `from` on and draws it again. A turn that has begun goes on, only longer or shorter. */
-  private redo(i: number, s: number, from: number, turning: boolean) {
-    const l = this.legs.findIndex((g) => from < g.s1 + 1e-6), g = this.legs[l], full = Math.max(...this.legs.map((q) => Math.abs(q.k))) * 0.99; if (!g || (turning && Math.abs(g.k) < full)) return;
-    this.runs.length = i + 1; this.legs.length = l + 1; g.s1 = from; this.pen = { s: from, ...along(g, from) }; this.runs[i].set = true; this.add(s, turning ? Math.sign(g.k) : 0, 1 / Math.abs(g.k || 1));
+  private redo(i: number, s: number, from: number, turning: boolean, rest?: number) {
+    const l = this.legs.findIndex((g) => from < g.s1 + 1e-6), g = this.legs[l]; if (!g || (turning && (!this.runs[i].k || Math.abs(g.k) < this.runs[i].k * 0.99))) return;
+    this.runs.length = i + 1; this.legs.length = l + 1; g.s1 = from; this.pen = { s: from, ...along(g, from) }; this.runs[i].set = true; this.add(s, rest, turning ? Math.sign(g.k) : 0, 1 / Math.abs(g.k || 1));
   }
 
-  /** The best turn from the end of the last run to another target, or back to the same one. */
-  private add(s: number, side = 0, r0 = 0) {
-    const h = this.runs[this.runs.length - 1], L = this.laps[this.lap], r = side ? r0 : L.r, stage = this.aims.filter((a) => a.stage === this.lap), later = this.aims.filter((a) => a.stage > this.lap), p = { ...this.pen }, kept = this.legs.length;
+  /** The best way on from the end of the last run: straight to another target, or around, at least `rest` metres further. */
+  private add(s: number, rest?: number, side = 0, r0 = 0) {
+    const h = this.runs[this.runs.length - 1], L = this.laps[this.lap], stage = this.aims.filter((a) => a.stage === this.lap), later = this.aims.filter((a) => a.stage > this.lap), p = { ...this.pen }, kept = this.legs.length;
+    rest ??= this.laps[h.lap].out - PAST;
     // Tries a turn on the drawing itself: into it already or from the straight, and out again.
-    const swing = (on: number, k: number, turn: number) => {
+    const swing = (on: number, k: number, turn: number, r: number) => {
       this.legs.length = kept; this.pen = { ...p }; this.draw(on, 0);
-      if (!side) this.turn(k * turn, r, EASE); else { const q = Math.min(EASE, turn * r * 1.6); this.draw(turn * r - q / 2, k / r); for (let i = STEPS; i--; ) this.draw(q / STEPS, (k * (i + 0.5)) / STEPS / r); }
+      if (!r) { if (turn > 1e-5) this.turn(k * turn, Math.max(L.r, 150 / turn), 120); }
+      else if (!side) this.turn(k * turn, r, EASE); else { const q = Math.min(EASE, turn * r * 1.6); this.draw(turn * r - q / 2, k / r); for (let i = STEPS; i--; ) this.draw(q / STEPS, (k * (i + 0.5)) / STEPS / r); }
       return this.pen;
     };
-    let best: { cost: number; on: number; k: number; turn: number; far: number; aim: number } | null = null;
-    for (const on of side ? [0] : [0, 200, 400, 600]) for (const k of side ? [side] : [1, -1]) for (const aim of stage) {
-      let turn = Math.PI, far = 1200, off = 1, e = p;
+    let best: { cost: number; on: number; k: number; turn: number; r: number; far: number; aim: number } | null = null;
+    // Straight on, or a turn: right away or a little later, tight or wide.
+    const ways = side ? [[0, r0]] : [[0, 0], ...[0, 150, 300, 450].flatMap((d) => [1, 1.2, 1.4].map((w) => [rest + d, L.r * this.tight * w]))];
+    for (const [on, r] of ways) for (const k of side ? [side] : [1, -1]) for (const aim of stage) {
+      if (!r && aim.id === h.aim) continue;
+      let turn = r ? Math.PI : 0.02, far = 1200, off = 1, e = p;
       // A few times over, because where the target will be depends on how long it takes to get there.
       for (let n = 0; n < 14 && Math.abs(off) > 1e-4; n++) {
-        e = swing(on, k, turn); const [tx, tz] = aim.at((p.s - s + on + far + (turn * r) / 1.5) / this.pace); far = Math.hypot(tx - e.x, tz - e.z); off = k * wrapAngle(Math.atan2(tx - e.x, e.z - tz) - e.h); turn += off; if (turn < 0.5) turn += Math.PI * 2; if (turn > 6.6) turn -= Math.PI * 2;
+        e = swing(on, k, turn, r); const [tx, tz] = aim.at((p.s - s + on + far + (turn * r) / 1.5) / this.pace); far = Math.hypot(tx - e.x, tz - e.z); off = k * wrapAngle(Math.atan2(tx - e.x, e.z - tz) - e.h); turn += off;
+        if (!r) turn = clamp(turn, 0, LINE); else { if (turn < 0.5) turn += Math.PI * 2; if (turn > 6.6) turn -= Math.PI * 2; }
       }
-      if (Math.abs(off) > 0.01 || turn < 0.5) continue;
-      let cost = e.s - p.s + far + Math.max(0, RUN_IN - far) * 5 + (aim.id === h.aim ? 1500 : 0);
+      if (Math.abs(off) > 0.01 || (r ? turn < 0.5 : far < 150)) continue;
+      let cost = e.s - p.s + far + Math.max(0, (r ? RUN_IN : 300) - far) * 5 + (aim.id === h.aim ? 1500 : 0);
+      // Best of all is a way in that has another one right behind it.
+      const [ax, az] = aim.at(0); if (stage.some((q) => { const [x, z] = q.at(0), d = Math.hypot(x - ax, z - az); return q !== aim && d > PAIR[0] && d < PAIR[1] && Math.abs(wrapAngle(Math.atan2(x - ax, az - z) - e.h)) < LINE * 0.4; })) cost -= 1500;
       for (const q of later) {
         const [qx, qz] = q.at(0), away = (x: number, z: number) => { cost += Math.max(0, CLEAR - Math.hypot(x - qx, z - qz)) * 0.6; };
         for (let i = kept; i < this.legs.length; i++) for (let l = this.legs[i], d = l.s0; d < l.s1; d += 60) { const c = along(l, d); away(c.x, c.z); }
         for (let d = 0; d < far + L.out; d += 60) away(e.x + Math.sin(e.h) * d, e.z - Math.cos(e.h) * d);
       }
-      if (!best || cost < best.cost) best = { cost, on, k, turn, far, aim: aim.id };
+      if (!best || cost < best.cost) best = { cost, on, k, turn, r, far, aim: aim.id };
     }
-    if (!best) best = { cost: 0, on: 600, k: side || 1, turn: Math.PI, far: 1500, aim: stage[0].id };
-    swing(side ? 0 : best.on, best.k, best.turn); if (!side) h.out = p.s + best.on;
-    const at = this.pen.s; this.runs.push({ s: at, over: at + best.far, out: at + best.far + L.out, aim: best.aim, lap: this.lap, set: false }); this.draw(best.far + L.out, 0);
+    if (!best) best = { cost: 0, on: side ? 0 : 600, k: side || 1, turn: Math.PI, r: r0 || L.r * this.tight, far: 1500, aim: stage[0].id };
+    swing(best.on, best.k, best.turn, best.r); if (!side) { h.out = p.s + best.on; h.k = best.r && 1 / best.r; }
+    const at = this.pen.s; this.runs.push({ s: at, over: at + best.far, out: at + best.far + PAST, aim: best.aim, lap: this.lap, on: !best.r, set: false, k: 0 }); this.draw(best.far + PAST, 0);
   }
 
   /** The whole attack as it would go if every run sank its target, for the map in the briefing: every target once, and then the last ones again. */

@@ -52,7 +52,7 @@ h2 { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .task { margin-top: 10px; font-size: 14.5px; line-height: 1.45; }
 .task h2 { font-size: 17px; margin-bottom: 2px; display: flex; gap: 12px; align-items: baseline; } .task h2 i { font: 400 13.5px 'B612', sans-serif; color: var(--ink-2); }
-.task .gain { font-weight: 700; margin-top: 2px; }
+.task .gain { font-weight: 700; margin-top: 2px; } .task .suits { color: var(--ink-2); margin-top: 2px; } .task.twin { display: none; }
 .seg.mode { grid-template-columns: repeat(3, auto); } .mode { flex: 0 0 auto; align-self: center; margin-right: auto; } .mode label { padding: 7px 16px 8px; font-size: 14.5px; }
 .day { font-size: 16px; align-self: center; white-space: nowrap; } .day b { font-size: 21px; }
 .tabs label:has(:disabled) { opacity: 0.45; cursor: default; background: none; }
@@ -129,5 +129,30 @@ button.text { background: none; color: var(--ink-2); padding: 6px 0; font: 400 1
 .row { display: flex; gap: 12px; flex-wrap: wrap; }
 .loading { position: fixed; inset: 0; display: grid; place-items: center; background: var(--paper); font-size: 18px; }
 
-@media (max-width: 1180px) { .plan { grid-template-columns: 1fr 1fr; } .where { grid-template-columns: 1fr; } }
+/* The whole menu has to fit in the window, without scrolling. Below about 1060 pixels it moves closer together, and only what is chosen explains itself. `fitMenu` in `ui/screens.ts` sets how large it can be. */
+@media (min-width: 900px) and (max-height: 1060px) {
+  .sheet { padding-block: 12px 10px; gap: 10px; } h1 { font-size: 28px; } h2 { margin-bottom: 6px; } .plan { row-gap: 12px; }
+  .seg.mode label { padding: 4px 14px 5px; } .money b { font-size: 22px; }
+  .where { grid-template-columns: 360px minmax(0, 1fr); gap: 22px; }
+  .levels label { padding: 5px 14px 6px; } .levels b { font-size: 16.5px; } .levels label, .levels label:has(:checked) { flex: 1; align-content: center; } .levels label:has(:checked) :is(span, em) { display: none; } .task.twin { display: block; }
+  .theatre label { font-size: 13px; padding: 5px 8px; }
+  /* The map takes whatever height is left over. */
+  .plan { flex: 1; grid-template-rows: 1fr; } .where { align-self: stretch; } .chart { display: flex; flex-direction: column; } .chart canvas { flex: 1 1 18vh; min-height: 18vh; height: 0; object-fit: contain; } .chart figcaption { font-size: 13px; margin-top: 4px; gap: 0 22px; }
+  .task { margin-top: 4px; font-size: 13.5px; line-height: 1.38; } .task h2 { font-size: 16px; margin-bottom: 0; } .news { margin-top: 6px; line-height: 1.4; }
+  .tabs label { padding: 3px 8px 5px; } .tabs b { font-size: 15px; } .tabs span { font-size: 12px; }
+  .portrait { height: 15vh; object-fit: contain; margin: 4px 0 0; } .style { font-size: 13px; line-height: 1.35; min-height: 2.7em; } .bars { margin-top: 3px; }
+  .mix { margin-bottom: 6px; } .mix label { padding: 3px 8px 4px; font-size: 13.5px; }
+  .load { padding: 5px 12px 6px; gap: 0 12px; } .load strong { font-size: 15px; } .load p { font-size: 13px; line-height: 1.35; }
+  .load:not(:has(:checked)) p:not(.stores) { display: none; }
+  .extra { padding: 4px 12px 5px; font-size: 12.5px; line-height: 1.32; } .extra strong { font-size: 14px; } .built { margin-top: 5px; } .note { font-size: 13px; line-height: 1.38; }
+  .go { gap: 10px; } .seg.level label { padding: 5px 6px; font-size: 14px; } .go button { padding: 15px 20px; }
+  .keys { grid-template-columns: repeat(auto-fit, minmax(188px, 1fr)); font-size: 12.5px; line-height: 1.35; gap: 1px 22px; padding-top: 7px; }
+}
+@media (max-height: 760px) { .over { padding: 12px; } .card { padding: 20px 30px 22px; gap: 14px; } .card h1 { font-size: 28px; } .bill dl { gap: 2px 14px; font-size: 13.5px; } .sum { padding-top: 9px; } .card button:not(.text) { padding: 14px 24px; } }
+/* Narrow windows: three columns with the button below the first two, and at last everything below each other. */
+@media (min-width: 900px) and (max-width: 1180px) { .plan { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 18px; } .where { grid-template-columns: 320px minmax(0, 1fr); } .extras-box { grid-area: 2 / 3 / span 2; }
+  .go { grid-column: 1 / span 2; display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 6px 18px; } .go .owe { grid-area: 2 / 2; } .go button { grid-area: 1 / 2; align-self: end; } .seg.level { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 899px) { .plan { grid-template-columns: 1fr 1fr; } .where { grid-template-columns: 1fr; } }
 @media (max-width: 780px) { .plan, .bill { grid-template-columns: 1fr; } .head { flex-direction: column; align-items: start; gap: 6px; } h1 { font-size: 28px; } }
+/* Where it can't fit, the button at least stays in sight. */
+@media (max-width: 899px), (max-height: 560px) { .plan button[type=submit] { position: sticky; bottom: 12px; z-index: 2; } }
