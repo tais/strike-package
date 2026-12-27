@@ -21,12 +21,15 @@ function quality(v: SpeechSynthesisVoice) {
   return /premium|natural|neural/i.test(s) ? 4 : /enhanced/i.test(s) ? 3 : /super-compact/i.test(s) ? 1 : 2;
 }
 
+/** Seconds without a missile before the next one counts as a new attack. */
+const QUIET = 5;
+
 export class Radio {
   /** Called when someone starts and stops talking, to open the radio and turn the engines down a little. */
   onAir: (who: Who, on: boolean) => void = () => {};
   on = true; muted = false;
   private voices: Partial<Record<Who, SpeechSynthesisVoice>> = {};
-  private rank = 0; private free = 0; private now = 0; private last = new Map<string, number>(); private said = new Set<string>(); private heard = new Set<number>(); private wave = 0; private hull = 0; private who: Who = 'jet'; private turn = 0;
+  private rank = 0; private free = 0; private now = 0; private last = new Map<string, number>(); private said = new Set<string>(); private heard = new Set<number>(); private wave = 0; private hull = 0; private who: Who = 'jet'; private turn = 0; private attack = -9;
 
   constructor() {
     const s = globalThis.speechSynthesis; if (!s) return;
@@ -44,7 +47,7 @@ export class Radio {
   private ready = false;
   private wake() { const s = globalThis.speechSynthesis; if (!s || this.ready || !this.on || this.muted) return; this.ready = true; for (const v of new Set(Object.values(this.voices))) { const u = new SpeechSynthesisUtterance('go'); u.voice = v; u.lang = v.lang; u.volume = 0; u.rate = 2; s.speak(u); } }
 
-  reset(w: World) { this.stop(); this.wake(); this.last.clear(); this.said.clear(); this.heard.clear(); this.wave = 0; this.hull = w.player.hull; this.rank = 0; this.free = 0; this.now = 0; }
+  reset(w: World) { this.stop(); this.wake(); this.last.clear(); this.said.clear(); this.heard.clear(); this.wave = 0; this.hull = w.player.hull; this.rank = 0; this.free = 0; this.now = 0; this.attack = -9; }
   stop() { if (this.rank) this.onAir(this.who, false); this.rank = 0; globalThis.speechSynthesis?.cancel(); }
 
   /** A more urgent call cuts in; a less urgent one is dropped, because late radio is useless. */
@@ -69,6 +72,7 @@ export class Radio {
       case 'release': { const c = ({ aim120: 'Fox three', aim54: 'Fox three', aim7: 'Fox one', aim9x: 'Fox two', aim9m: 'Fox two', agm65: 'Rifle', agm88: 'Magnum' } as Record<string, string>)[e.weapon] ?? 'One away'; this.say('pilot', c, 1, 3); break; }
       case 'cat': this.say('control', 'Shooter. Good luck out there.', 2, 9); break;
       case 'trap': this.say('control', e.wire === 3 ? 'Three wire. Perfect.' : 'Good trap. Welcome home.', 4, 9); break;
+      case 'flameout': this.say('jet', e.left ? 'Engine left. Engine left.' : 'Engine right. Engine right.', 4, 1); break;
       case 'waveoff': this.say('control', 'Wave off, wave off!', 4, 9); break;
       case 'restock': this.said.delete('bingo'); this.said.delete('flares'); this.say('control', this.one('Topped up. Good hunting.', 'You are full. Back to work.', 'All set. Go get them.'), 1, 6, 'restock'); break;
       case 'kill': {
@@ -98,12 +102,15 @@ export class Radio {
       return;
     }
     if (this.now > w.since + 1.2) this.once('control', w.mission.kind === 'defend' ? 'Convoy is under fire. You are cleared in hot.' : w.mission.kind === 'intercept' ? 'Bombers inbound. Stop them before they launch.' : w.mission.kind === 'escort' ? 'The Buffs are all yours. Keep them alive.' : w.dark ? 'Lights out. You are cleared to push.' : 'You are cleared to push. Good hunting.', 1, 'go');
-    for (const m of w.missiles) if (!m.own && !m.other && m.lock && !this.heard.has(m.id) && dist3(m, p) < 420) { this.heard.add(m.id); this.say('jet', `Missile, ${clock(m.x - p.x, p.z - m.z)} o'clock`, 4, 1.6, 'missile'); }
+    // One call for a whole attack: the next one only after a quiet spell, and never soon after the last. In arcade mode she would never stop talking.
+    const inbound = w.missiles.filter((m) => !m.own && !m.other && m.lock), near = inbound.some((m) => dist3(m, p) < 420);
+    if (near && this.now - this.attack > QUIET) this.say('jet', this.one('Missile, missile!', 'Warning! Missile launch!'), 4, 14, 'missile');
+    if (near || (inbound.length && this.now - this.attack <= QUIET)) this.attack = this.now;
     for (const e of w.entities) if (e.kind === 'flanker' && !e.dead && !this.heard.has(-e.id) && dist3(e, p) < 620) { this.heard.add(-e.id); this.say('control', `Bandit, ${clock(e.x - p.x, p.z - e.z)} o'clock`, 2, 3, 'bandit'); }
     if (w.wave > this.wave) { if (this.wave) { const all = (w.mission.waves ?? w.mission.raids ?? w.mission.attacks)!.length; this.say('control', w.wave === all ? (w.mission.raids ? 'Last raid. Stop them all.' : w.mission.attacks ? 'Last group. Keep them off the bombers.' : 'Last wave. Hold them off.') : w.mission.raids ? 'New raid, dead ahead.' : w.mission.attacks ? this.one('Fighters on the bombers!', 'Buffs are under attack!', 'Bandits behind the bombers!') : 'More of them coming in.', 2, 2); } this.wave = w.wave; }
     if (p.fuel < w.jet.fuel * 0.22) this.once('jet', 'Bingo fuel', 2, 'bingo');
     if (p.counters > 0 && p.counters <= 3) this.once('jet', 'Flares low', 2, 'flares');
-    const lost = this.hull - p.hull; if (p.hull > this.hull) this.hull = p.hull; else if (lost > w.jet.hull * 0.16) { this.hull = p.hull; if (p.hull < w.jet.hull * 0.3) this.say('jet', 'Damage critical', 3, 6); else if (p.systems.engine < 0.6) this.say('jet', 'Engine damage', 3, 12); }
+    const lost = this.hull - p.hull; if (p.hull > this.hull) this.hull = p.hull; else if (lost > w.jet.hull * 0.16) { this.hull = p.hull; if (p.hull < w.jet.hull * 0.3) this.say('jet', 'Damage critical', 3, 6); else if (p.systems.engine < (p.out ? 0.45 : 0.6)) this.say('jet', 'Engine damage', 3, 12); }
     for (const t of w.tankers) if (!t.leaving && !this.heard.has(-t.id - 1e6) && p.z - t.z < 520) { this.heard.add(-t.id - 1e6); this.say('control', this.one('Tanker ahead.', 'Tanker on your nose.', 'Your tanker is on station.'), 1, 6, 'tanker'); }
   }
 }

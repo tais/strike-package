@@ -48,7 +48,7 @@ Left hand on WASD, right hand on H, J, K and L. Next target switches the kind yo
 Switch between Campaign, Single missions and Arcade at the top of the briefing. The campaign gives you seven days to destroy the depot, and every flight at a mission you haven't won yet takes one.
 
 - You start with the F-16V and $5 million. The other jets cost between $12 million (A-10C) and $60 million (F-35A), and stay yours in every later campaign.
-- You earn money for what you destroy, more for winning a mission, and $10 million for winning the campaign. Combat pays one and a half times as much as Training, Ace twice as much.
+- You earn money for what you destroy, more for winning a mission, and $10 million for winning the campaign. Combat pays one and a half times as much as Training, Veteran twice as much and Ace two and a half times.
 - Missions you have won can be flown again for money. That takes no day. At the same or an easier level it pays half; at a harder one you get the full rate.
 - Weapons, fuel and repairs cost you nothing. The debrief shows what they cost Uncle Sam.
 - Pods, tanks and engines are paid at takeoff. Take one off again and you get all your money back, so you can try anything.
@@ -66,7 +66,10 @@ In single missions and arcade mode every jet and every extra is free.
 
 - **Training:** hits do a quarter of the damage, and tips appear as you fly.
 - **Combat:** full damage.
-- **Ace:** more fighters, more missile sites, and they shoot sooner.
+- **Veteran:** more fighters, and they shoot sooner.
+- **Ace:** the most fighters and missile sites, the quickest crews, and hits do a quarter more damage.
+
+All four also work in arcade mode.
 
 ## Arcade
 
@@ -94,6 +97,7 @@ The route turns by itself. You move left and right of it, and up and down.
 - **Loads:** pick a size, then what it is mostly for: aircraft, the ground, or both. If a mix has too few bombs to destroy the target, you get more of them.
 - **Weapons:** one key hits aircraft, one hits the ground. The jet picks the target and the right weapon, and saves the big bombs for the shelters. Want another target? H switches to the next one.
 - **Stealth:** the red rings on the display show where each radar can see you right now. Weapons under the wings and open bay doors make them grow, and hills block them. Fighters don't know where you are until a radar finds you. Kills made unseen in a stealthy jet pay extra.
+- **Warning beeps:** slow beeps mean a radar is searching for you, a steady tone that it has you locked, and very fast beeps that a missile is on its way.
 - **Missiles:** a steady turn doesn't help. When TURN flashes, throw the stick hard left or right and the missile overshoots. Another key drops flares and chaff together. Except in the A-10, full throttle outruns heat seekers fired from behind.
 - **Height:** low hides you behind terrain but puts you in range of guns. High is out of reach of guns and gives bombs more range.
 - **Night:** guns and shoulder-launched missiles have to spot you by eye, so in the dark they notice you later, unless your afterburner is lit.
@@ -102,7 +106,8 @@ The route turns by itself. You move left and right of it, and up and down.
 - **Targeting camera:** the F-35A, and any jet with a targeting pod, shows an infrared picture of the target until the weapon hits.
 - **Bombers:** a Su-34 or Tu-22M3 falls to one AIM-120, a Tu-95 needs two and a Tu-160 four. The Tu-22M3 and Tu-95 have a gun in the tail that covers a cone right behind them. The Su-34 jams your radar, so locking takes longer, and may turn on you after its launch. All of them drop flares and chaff now and then, which can cost you a missile.
 - **Fighters:** a Su-35 flying straight at you fires a short burst from its cannon. Don't stay in front of it.
-- **Voices:** the jet warns you ("Missile, six o'clock"), the controller calls out what matters. They use the voices built into your computer, and the game picks the best one it finds. On a Mac you can download far better ones for free: look for the system voice in the Accessibility settings, and get an English voice marked Premium or Enhanced, such as Ava, Zoe or Evan. Restart the browser afterwards.
+- **Voices:** the jet warns you ("Missile, missile"), once for each attack, the controller calls out what matters. They use the voices built into your computer, and the game picks the best one it finds. On a Mac you can download far better ones for free: look for the system voice in the Accessibility settings, and get an English voice marked Premium or Enhanced, such as Ava, Zoe or Evan. Restart the browser afterwards.
+- **Engine damage:** with two engines, one starts to smoke below 75% hull. Below 50% it quits and the jet is slower, and below 25% the other one smokes too. A single engine keeps running, but smokes more and more and sputters below 25%. A tanker gets a dead engine going again. Enemy aircraft smoke in the same way.
 - **Restocking:** fly into a tanker drone (blue) and you instantly get back weapons, cannon rounds, flares and fuel. It also fixes the engine, radar and controls and restores half the hull. Lighter loads meet more of them. On Bomber intercept one also comes to you when your missiles are gone and your shells are half spent.
 - **Extras:** pods, tanks and engines. In the campaign, targeting and jamming pods can be shared between jets; the rest is per jet. Anything hung outside costs some stealth and turning.
 - **Beast mode:** every station full. It is never locked behind money.
@@ -121,7 +126,7 @@ The route turns by itself. You move left and right of it, and up and down.
 | `tools/` | Test pilots that fly the mission automatically. |
 
 `npm run balance` flies the mission many times with each load and prints how often each pilot wins.
-`npm run balance 40 0.25` does the same at Training level, and `npm run balance 40 1 f16v` flies only one jet. Add a level and extras like this: `npm run balance 40 1 a10c convoy sniper,tanks`. For arcade mode: `npm run balance 10 1 fa18e convoy none arcade`. A mix goes last: `npm run balance 10 1 f16v convoy none normal air`.
+`npm run balance 40 0.25` does the same at Training level, and `npm run balance 40 1 f16v` flies only one jet. Add a level and extras like this: `npm run balance 40 1 a10c convoy sniper,tanks`. For arcade mode: `npm run balance 10 1 fa18e convoy none arcade`. Instead of the number for damage you can name a pilot level: `npm run balance 10 ace f16v convoy`. A mix goes last: `npm run balance 10 1 f16v convoy none normal air`.
 
 `npm run build` makes a finished copy in `dist/` that any plain web server can host.
 

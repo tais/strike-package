@@ -3,8 +3,9 @@ import type { EnemyKind } from '../../sim/data.ts';
 import { SHIP_SCALE } from '../../sim/deck.ts';
 import {
   makeBmp, makeBoat, makeCorvette, makeEwr, makeFlanker, makeFuel, makeHauler, makeBunker, makeHind, makeManpad, makeMrap, makeSamRadar, makeShelter, makeTank, makeTechnical, makeTel, makeTruck, makeZsu, type UnitModel,
+  FLANKER_NOZZLES, HIND_EXHAUSTS,
 } from './enemies.ts';
-import { makeAsm, makeB52, makeBackfire, makeBear, makeBlackjack, makeFullback, makeShahed } from './bombers.ts';
+import { B52_PODS, BACKFIRE_NOZZLES, BEAR_ENGINES, BLACKJACK_NOZZLES, FULLBACK_NOZZLES, makeAsm, makeB52, makeBackfire, makeBear, makeBlackjack, makeFullback, makeShahed } from './bombers.ts';
 import { makeCarrier, makeDestroyer } from './ships.ts';
 
 /** Everything is drawn larger than life so it reads from the chase camera. */
@@ -16,8 +17,18 @@ const FACTORY: Record<EnemyKind, [() => UnitModel, number]> = {
   truck: [makeTruck, 1.7], fuel: [makeFuel, 1.7], shelter: [makeShelter, 1.45], bunker: [makeBunker, 1.35], boat: [makeBoat, 1.35], backfire: [makeBackfire, 1.25], bear: [makeBear, 1.12], fullback: [makeFullback, 1.5], blackjack: [makeBlackjack, 1.1], b52: [makeB52, 1.1], asm: [makeAsm, 1.5], shahed: [makeShahed, 3], carrier: [makeCarrier, SHIP_SCALE], destroyer: [makeDestroyer, 0.85], corvette: [makeCorvette, 1.0],
 };
 
+/** Engines of the other aircraft: where they blow out, and how long, wide and bright the flame is. The last one in a list is always the mirror of the first, so damage goes from one side to the other. */
+export interface Engines { at: [number, number, number][]; flame?: [number, number, number, number, number, number] }
+const POWER: Partial<Record<EnemyKind, Engines>> = {
+  flanker: { at: FLANKER_NOZZLES, flame: [13, 1.1, 2.4, 1.0, 0.45, 0.8] }, fullback: { at: FULLBACK_NOZZLES, flame: [12, 1.5, 2.2, 0.95, 0.42, 0.75] },
+  backfire: { at: BACKFIRE_NOZZLES, flame: [15, 1.5, 2.2, 0.95, 0.42, 0.75] }, blackjack: { at: BLACKJACK_NOZZLES, flame: [12, 1.5, 2.2, 0.95, 0.42, 0.75] },
+  bear: { at: BEAR_ENGINES }, b52: { at: B52_PODS }, hind: { at: HIND_EXHAUSTS },
+};
+/** The same, in the size it is drawn. */
+export const ENGINES = Object.fromEntries(Object.entries(POWER).map(([k, e]) => [k, { ...e, at: e.at.map((p) => p.map((v) => v * FACTORY[k as EnemyKind][1])) }])) as Partial<Record<EnemyKind, Engines>>;
+
 export function makeUnit(kind: EnemyKind): UnitModel {
   const [f, s] = FACTORY[kind], u = f();
   const root = new THREE.Group(); u.root.scale.setScalar(s); root.add(u.root);
-  return { root, update: u.update, top: u.top };
+  return { root, update: u.update, top: u.top, stop: u.stop };
 }

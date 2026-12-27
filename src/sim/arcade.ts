@@ -10,11 +10,11 @@ const made = new Map<string, MissionDef>();
 
 /** The mission with its extra enemies. Always the same ones, so a score can be compared. */
 export function arcade(m: MissionDef): MissionDef {
-  const have = made.get(m.id); if (have) return have;
+  const key = m.id + (m.variant ?? ''), have = made.get(key); if (have) return have;
   const out: MissionDef = {
-    ...m, arcade: true, variant: 'arcade', spawns: m.kind === 'strike' || m.kind === 'escort' ? crowd(m) : m.kind === 'intercept' ? flotilla(m) : m.spawns, interceptors: m.kind === 'defend' ? squadrons(m) : m.interceptors, waves: m.waves?.map(swell), attacks: m.attacks?.map((a) => ({ ...a, fighters: [...a.fighters, ...a.fighters.slice(0, 2).map((f) => ({ x: -f.x, alt: f.alt + 5 }))] })), raids: m.raids?.map((r) => (r.swarm ? { ...r, swarm: r.swarm * 2 } : pack(r, m.raids!.filter((q) => !q.swarm).indexOf(r)))), moreTankers: (m.moreTankers ?? 0) + 1,
+    ...m, arcade: true, variant: `arcade${m.variant ?? ''}`, spawns: m.kind === 'strike' || m.kind === 'escort' ? crowd(m) : m.kind === 'intercept' ? flotilla(m) : m.spawns, interceptors: m.kind === 'defend' ? squadrons(m) : m.interceptors, waves: m.waves?.map(swell), attacks: m.attacks?.map((a) => ({ ...a, fighters: [...a.fighters, ...a.fighters.slice(0, 2).map((f) => ({ x: -f.x, alt: f.alt + 5 }))] })), raids: m.raids?.map((r) => (r.swarm ? { ...r, swarm: r.swarm * 2 } : pack(r, m.raids!.filter((q) => !q.swarm).indexOf(r)))), moreTankers: (m.moreTankers ?? 0) + 1,
   };
-  made.set(m.id, out); return out;
+  made.set(key, out); return out;
 }
 
 /** Fills the way to the target: ships at sea, columns on the road, armour parked beside it, and aircraft all along. */
@@ -73,7 +73,7 @@ function flotilla(m: MissionDef): Spawn[] {
 const squadrons = (m: MissionDef): Spawn[] => Array.from({ length: 8 }, (_, i) => ({ kind: 'flanker', x: (i % 2 ? 1 : -1) * (45 + 13 * (i >> 1)), s: 0, alt: 92 + (i % 3) * 7 }));
 
 /** Twice the vehicles, and helicopters in every wave after the first. */
-const swell = (w: Wave, i: number): Wave => ({ ...w, units: [...w.units.map((u) => ({ ...u, n: u.kind === 'zsu' || u.kind === 'manpad' ? u.n : u.n * 2 })), ...(i ? [{ kind: 'hind' as EnemyKind, n: 2, from: i % 2 ? 60 : 245, dist: 1350 }] : [])] });
+const swell = (w: Wave, i: number): Wave => ({ ...w, units: [...w.units.map((u) => ({ ...u, n: u.kind === 'zsu' || u.kind === 'manpad' ? u.n : u.n * 2 - (u.more ?? 0) })), ...(i ? [{ kind: 'hind' as EnemyKind, n: 2, from: i % 2 ? 60 : 245, dist: 1350 }] : [])] });
 /** The size of bomber each raid is built around. */
 const TIERS: EnemyKind[] = ['fullback', 'fullback', 'backfire', 'backfire', 'bear', 'blackjack'];
 /** Two or three more bombers in a second rank, and more fighters. They need a little longer to launch. */

@@ -7,6 +7,7 @@ import { settle, type World } from '../sim/world.ts';
 import type { RouteChart } from './chart.ts';
 import { DAYS, GAIN, LAST, LEVELS, ORDER, again, campaignMissions, flyable, rate, sortie, stale, type Level, type Report, type War } from '../campaign.ts';
 import { HOME, PINS, drawTheatre } from './theatre.ts';
+import { harder } from '../sim/ace.ts';
 import { arcade, arm, toughen } from '../sim/arcade.ts';
 
 export const money = (k: number) => Math.round(k) === 0 ? '$0' : `${k < 0 ? '−' : ''}$${Math.abs(k) < 100 ? `${Math.round(Math.abs(k))}K` : `${(Math.abs(k) / 1000).toFixed(2)}M`}`;
@@ -35,7 +36,7 @@ export type Mode = 'campaign' | 'single' | 'arcade';
 export function briefing(o: { war: War | null; best: Record<string, number> | null; onMode(mode: Mode): void; chart: RouteChart; save: Hangar; choice: Choice; pad: boolean; onFly(c: Choice): void; onChange(c: Choice): void; onExtras(): void; /** Start the campaign over, with nothing. */ onReset(): void }) {
   const { chart, save, war, best } = o, choice = { ...o.choice }, ids = Object.keys(JETS) as JetId[];
   /** The mission as it would be flown today. */
-  const today = () => { const m = MISSIONS[choice.mission]; return best ? arcade(m) : sortie(m, war, choice.level); };
+  const today = () => { const m = MISSIONS[choice.mission]; return best ? arcade(harder(m, choice.level)) : sortie(m, war, choice.level); };
   const mix = () => save.mixes?.[choice.mission] ?? MISSIONS[choice.mission].mix;
   const loads = (id: JetId) => JETS[id].loadouts.map((d) => { const l = loaded(d, mix(), today()); return best ? arm(id, l) : l; });
   const el = h(`<div class="sheet">
@@ -57,7 +58,7 @@ export function briefing(o: { war: War | null; best: Record<string, number> | nu
       <section><h2>Weapons</h2><div class="seg mix" role="radiogroup" aria-label="Mostly for aircraft or for the ground"></div><div class="loads" role="radiogroup" aria-label="Weapons"></div></section>
       <section><h2>Extras</h2><div class="extras"></div><p class="note built"></p></section>
       <section class="go"><div><h2>Pilot level</h2><div class="seg level" role="radiogroup" aria-label="Pilot level">
-        ${ORDER.filter((l) => !best || l !== 'ace').map((l) => `<label><input type="radio" name="level" value="${l}" ${choice.level === l ? 'checked' : ''}>${LEVELS[l].name}</label>`).join('')}</div></div>
+        ${ORDER.map((l) => `<label><input type="radio" name="level" value="${l}" ${choice.level === l ? 'checked' : ''}>${LEVELS[l].name}</label>`).join('')}</div></div>
         <p class="note" data-level></p><p class="note owe" aria-live="polite"></p><button type="submit">Fly mission</button></section>
     </form>
     <dl class="keys" aria-label="Controls">${(o.pad ? PAD : KEYS).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
@@ -96,7 +97,7 @@ export function briefing(o: { war: War | null; best: Record<string, number> | nu
       : m.kind === 'defend' ? '<span>Red arrows: where they come from. Blue: tankers.</span><span>The route circles by itself. You move left and right of it.</span>'
       : m.kind === 'escort' ? '<span>Red arrows: fighters after the bombers. Red rings: missile sites that see you with this load. Blue: tankers.</span><span>The sites fire at the bombers when they can’t see you.</span>'
       : `<span>Red rings: where long-range radar sees you with this load. Blue: tankers.</span><span>${l.signature > 0.1 ? 'Stay low behind the hills to get inside them.' : 'Slip between them. They grow while your bay doors are open.'}</span>`;
-    q('[data-level]').textContent = (choice.level === 'training' ? `Hits do a quarter of the damage, with tips as you fly.${m.kind === 'intercept' ? ' Bombers take longer to launch.' : ''}` : choice.level === 'ace' ? 'Full damage, more fighters and missile sites, and crews that react faster.' : 'Full damage. A few missile hits will bring you down.')
+    q('[data-level]').textContent = (choice.level === 'training' ? `Hits do a quarter of the damage, with tips as you fly.${m.kind === 'intercept' ? ' Bombers take longer to launch.' : ''}` : choice.level === 'veteran' ? 'Full damage, more fighters, and crews that react faster.' : choice.level === 'ace' ? 'Hits do a quarter more damage. The most fighters and missile sites, and crews that hardly miss a beat.' : 'Full damage. A few missile hits will bring you down.')
       + (war ? ` Pays ${stale(war, m.id, choice.level) ? 'half, because you have won it at this level' : rate(war, m.id, choice.level) === 1 ? 'the normal rate' : more(rate(war, m.id, choice.level))}.` : '');
   };
   /** What takeoff costs, and whether there is money for it. */

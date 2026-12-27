@@ -5,7 +5,8 @@ import '@fontsource/b612-mono/700.css';
 import './style.css';
 import { JETS, MISSIONS, loaded, type JetId } from './sim/data.ts';
 import { bill, inReach, pay, ticked, type Hangar } from './hangar.ts';
-import { DODGE_EARLY, World, idleInput, settle, type Aim, type PlayerInput } from './sim/world.ts';
+import { World, idleInput, settle, type Aim, type PlayerInput } from './sim/world.ts';
+import { harder } from './sim/ace.ts';
 import { arcade, arm } from './sim/arcade.ts';
 import { Stage } from './render/stage.ts';
 import { Input } from './input.ts';
@@ -36,14 +37,14 @@ const myJet = () => JETS[save.jet] ?? JETS.f35a;
 const myMix = () => save.mixes?.[myMission().id] ?? myMission().mix;
 const myLoad = () => loaded(myJet().loadouts.find((l) => l.id === save.loads[save.jet]) ?? myJet().loadouts[0], myMix(), save.arcade ? undefined : myMission());
 /** Arcade has its own crowd, so Ace is not for there. */
-const myLevel = (): Level => (save.arcade && save.level === 'ace' ? 'combat' : save.level);
+const myLevel = (): Level => save.level;
 const atWar = () => (save.campaign ? save.war ?? null : null);
 const input = new Input(), sound = new Sound(), radio = new Radio();
 radio.on = !save.quiet; radio.onAir = (who, on) => sound.talk(who !== 'jet', on);
 let stage: Stage, hud: Hud, chart: RouteChart;
 let world: World | null = null;
 let mode: 'briefing' | 'loading' | 'flying' | 'paused' | 'debrief' = 'briefing';
-let last = 0, runs = 0, cued = false, told: World | null = null;
+let last = 0, runs = 0, told: World | null = null;
 /** Replaced by a test pilot in development. */
 let pilot: ((w: World) => PlayerInput) | null = null;
 
@@ -72,7 +73,7 @@ function toBriefing() {
 /** Put the chosen jet over the chosen country. */
 function setUp() {
   const m = myMission(), war = atWar();
-  world = new World(save.arcade ? arcade(m) : sortie(m, war, myLevel()), save.jet, save.arcade ? arm(save.jet, myLoad()) : myLoad(), params.has('seed') ? Number(params.get('seed')) : Date.now() % 100000 + runs++, LEVELS[myLevel()].damage, ticked(save, save.jet, !!war));
+  world = new World(save.arcade ? arcade(harder(m, myLevel())) : sortie(m, war, myLevel()), save.jet, save.arcade ? arm(save.jet, myLoad()) : myLoad(), params.has('seed') ? Number(params.get('seed')) : Date.now() % 100000 + runs++, LEVELS[myLevel()].damage, ticked(save, save.jet, !!war));
   sound.fit(world.jetId, world.jet.gun, world.map.land.snow); radio.reset(world);
   stage.load(world);
 }
@@ -171,7 +172,7 @@ function dispatch(w: World) {
     switch (e.type) {
       case 'kill': if (e.points) { const q = w.entity(e.id); if (q) hud.pop(q, e.points); } break;
       case 'explosion': sound.boom(e.size, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z)); break;
-      case 'launch': sound.launch(e.own); break;
+      case 'launch': sound.launch(e.own, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z)); break;
       case 'release': sound.release(); break;
       case 'flares': if (e.own) sound.flares(); break;
       case 'gun': if (e.own) sound.fire(); break;
@@ -180,7 +181,8 @@ function dispatch(w: World) {
       case 'trap': sound.trap(); break;
       case 'decoy': sound.release(); break;
       case 'damage': sound.hit(); hud.hit(); break;
-      case 'warn': if (e.what === 'lock') sound.lock(); else if (e.what === 'track') sound.tracked(); else if (e.what === 'deny' || e.what === 'empty') { sound.deny(); if (e.key) hud.deny(e.key); } break;
+      case 'flameout': sound.flameout(); break;
+      case 'warn': if (e.what === 'deny' || e.what === 'empty') { sound.deny(); if (e.key) hud.deny(e.key); } break;
       case 'msg': hud.message(e.text, e.tone); break;
     }
   }
@@ -211,8 +213,6 @@ function tick(dt: number) {
     }
     step(w, dt, pilot ? pilot(w) : inp);
     dispatch(w); radio.update(w, dt);
-    const cue = w.missiles.some((m) => !m.own && !m.other && m.lock && w.timeToHit(m) < DODGE_EARLY);
-    if (cue && !cued) sound.turn(); cued = cue;
     if (w.phase !== 'flying' && w.phaseFor > (w.phase === 'down' ? 3.2 : 1.6)) finish();
   } else if (mode === 'debrief' && w.phase !== 'down') { step(w, dt, idleInput()); w.events.length = 0; }
   sound.frame(w, mode === 'flying');

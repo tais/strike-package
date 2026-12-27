@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { bend, both, box, canvasTexture, foil, loft, merge, numbers, outward, surface, tube, weather, type SurfaceDef, type UvFrame } from './kit.ts';
-import type { UnitModel } from './enemies.ts';
+import { bend, both, box, canvasTexture, foil, glows, loft, merge, numbers, outward, surface, tube, weather, type SurfaceDef, type UvFrame } from './kit.ts';
+import { GLOWS, type UnitModel } from './enemies.ts';
 
 const cache = new Map<string, any>();
 const once = <T>(k: string, f: () => T): T => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k) as T; };
@@ -12,6 +12,8 @@ const hot = () => once('hot', () => new THREE.MeshBasicNodeMaterial({ color: new
 function assemble(parts: [THREE.BufferGeometry, THREE.Material, boolean?][]) {
   const g = new THREE.Group(); for (const [geo, mat, shadow] of parts) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = shadow !== false; g.add(m); } return g;
 }
+/** Puts the glow in the nozzles. */
+function lit(root: THREE.Group, key: string, at: [number, number, number][], r: number, inset: number): UnitModel { const g = glows(GLOWS, key, at, r, inset, hot()); root.add(g.mesh); return { root, stop: g.stop }; }
 /** Paint seen from above, drawn in metres: x from the centreline, X back from the nose. Lines are mirrored. */
 function skin(f: UvFrame, base: string, draw: (poly: (col: string, p: number[][]) => void, line: (p: number[][], w?: number) => void) => void) {
   return canvasTexture(1024, 1024, (c) => {
@@ -63,15 +65,17 @@ export function makeBackfire(): UnitModel {
       no: numbers(outward(body), BC, ['33', '45', '12', '57'], '#c22a22', 7.6, -0.3, 0.7, 0.15),
       skin: merge([outward(body), outward(eye, 0, 2.4), ...both(outward(trunk, 1.5, 0)), ...both(glove), ...both(outer), ...both(stab)], BC), fins: merge([fin, spine], BC), canopy: merge([outward(canopy, 0, 1)], BC),
       dark: merge([...both(box(1.36, 2.6, 0.2, 1.64, -0.07, 13.95)), ...both(tube(0.86, 0.74, 1.4, 0.92, 0.35, 39.4, 24, true)), tube(0.08, 0.08, 1.3, 0, 1.1, 41.4, 8)], BC), store: merge(missile, BC),
-      glow: merge(both((() => { const g = new THREE.CircleGeometry(0.7, 22); g.translate(0.92, 0.35, 39.7 - BC); return g; })())), mat: std({ map, roughness: 0.58, metalness: 0.2 }), fin: std({ color: 0x7b8a92, roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide }), white: std({ color: 0xc9ccc8, roughness: 0.5 }),
+      mat: std({ map, roughness: 0.58, metalness: 0.2 }), fin: std({ color: 0x7b8a92, roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide }), white: std({ color: 0xc9ccc8, roughness: 0.5 }),
     };
   });
-  return { root: assemble([[p.skin, p.mat], p.no(), [p.fins, p.fin], [p.canopy, glass()], [p.dark, dark()], [p.store, p.white], [p.glow, hot(), false]]) };
+  return lit(assemble([[p.skin, p.mat], p.no(), [p.fins, p.fin], [p.canopy, glass()], [p.dark, dark()], [p.store, p.white]]), 'backfire', BACKFIRE_NOZZLES, 0.7, 0.7);
 }
 
 // ------------------------------------------------------------------ Tu-95: 46 m long, 50 m span, eight-bladed contra-rotating propellers
 
 const TF: UvFrame = { length: 47, halfWidth: 26 }, TC = 20;
+/** Where the exhaust leaves the four engines, at the back edge of the wing. */
+export const BEAR_ENGINES: [number, number, number][] = [[-6.37, -0.3, 21.6 - TC], [6.37, -0.3, 21.6 - TC], [-12.25, -0.3, 23 - TC], [12.25, -0.3, 23 - TC]];
 export function makeBear(): UnitModel {
   const engines: [number, number][] = [[6.37, 10.4], [12.25, 13.7]];
   const p = once('bear', () => {
@@ -100,9 +104,10 @@ export function makeBear(): UnitModel {
       blur: new THREE.MeshBasicNodeMaterial({ color: 0x23282b, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }),
     };
   });
-  const root = assemble([[p.skin, p.mat], p.no(), [p.fin, p.finMat], [p.dark, dark()], [p.glass, glass()], [p.store, p.white]]), props: [THREE.Mesh, number][] = [];
-  for (const [x, X] of engines) for (const s of [-1, 1]) for (const k of [0, 1]) { const m = new THREE.Mesh(p.prop, dark()); m.position.set(s * x, -0.2, X - 1.1 + k * 0.8 - TC); root.add(m); props.push([m, k ? -1 : 1]); if (!k) { const d = new THREE.Mesh(p.disc, p.blur); d.position.copy(m.position); root.add(d); } }
-  return { root, update: (t) => { for (const [m, s] of props) m.rotation.z = s * t * 38; } };
+  const root = assemble([[p.skin, p.mat], p.no(), [p.fin, p.finMat], [p.dark, dark()], [p.glass, glass()], [p.store, p.white]]), props: [THREE.Mesh, number][] = [], blurs: THREE.Mesh[] = []; let dead = -1;
+  for (const [x, X] of engines) for (const s of [-1, 1]) for (const k of [0, 1]) { const m = new THREE.Mesh(p.prop, dark()); m.position.set(s * x, -0.2, X - 1.1 + k * 0.8 - TC); root.add(m); props.push([m, k ? -1 : 1]); if (!k) { const d = new THREE.Mesh(p.disc, p.blur); d.position.copy(m.position); root.add(d); blurs.push(d); } }
+  // Two propellers to an engine, in the order of BEAR_ENGINES. Those of a dead one stand still.
+  return { root, stop(i) { dead = i; blurs[i].visible = false; }, update: (t) => { props.forEach(([m, s], i) => { if (i >> 1 !== dead) m.rotation.z = s * t * 38; }); } };
 }
 
 // ------------------------------------------------------------------ Su-34: 23.3 m long, two side by side behind a flat nose
@@ -155,10 +160,10 @@ export function makeFullback(): UnitModel {
       no: numbers(outward(body), UC, ['03', '21', '36', '48'], '#c22a22', 6.08, 0.32, 0.46, 0.12),
       skin: merge([outward(body), ...both(outward(nacelle, 1.27, -0.3)), ...both(hood), ...both(wing), ...both(canard), ...both(stab), ...both(outward(boom, 2.1, 0))], UC), fins: merge(both(fin), UC), canopy: merge([outward(cab, 0, 0.8)], UC), cab: std({ map: glaze('#3b7482', '#0a1114', true), roughnessMap: look, metalnessMap: look, roughness: 1, metalness: 1 }),
       dark: merge([...both(tube(0.62, 0.48, 1.1, 1.22, -0.08, 19.65, 22, true)), ...both(outward(duct, 1.27, -0.5))], UC), store: merge(stores, UC),
-      glow: merge(both((() => { const g = new THREE.CircleGeometry(0.46, 18); g.translate(1.22, -0.08, 19.9 - UC); return g; })())), mat: std({ map, roughness: 0.55, metalness: 0.22 }), fin: std({ color: 0x477f8d, roughness: 0.55, metalness: 0.22, side: THREE.DoubleSide }), white: std({ color: 0xc9ccc8, roughness: 0.5 }),
+      mat: std({ map, roughness: 0.55, metalness: 0.22 }), fin: std({ color: 0x477f8d, roughness: 0.55, metalness: 0.22, side: THREE.DoubleSide }), white: std({ color: 0xc9ccc8, roughness: 0.5 }),
     };
   });
-  return { root: assemble([[p.skin, p.mat], p.no(), [p.fins, p.fin], [p.canopy, p.cab], [p.dark, dark()], [p.store, p.white], [p.glow, hot(), false]]) };
+  return lit(assemble([[p.skin, p.mat], p.no(), [p.fins, p.fin], [p.canopy, p.cab], [p.dark, dark()], [p.store, p.white]]), 'fullback', FULLBACK_NOZZLES, 0.46, 0.2);
 }
 
 // ------------------------------------------------------------------ Tu-160: 54.1 m long, white, wings half swept
@@ -190,15 +195,15 @@ export function makeBlackjack(): UnitModel {
       poly('#c5cac9', [[8.4, 25.7], [21.3, 36.6], [21.3, 37.4], [8.4, 27.2]]); poly('#e4e7e5', [[0, 9], [1.2, 11], [1.8, 40], [0, 44]]); poly('#8f9698', [[3, 35.4], [6.9, 35.4], [6.9, 37], [3, 37]]); poly('#aab0b1', [[3.1, 34], [6.9, 34], [6.9, 35.4], [3.1, 35.4]]); poly('#b9bfbf', [[0, 0], [0.4, 0], [0.7, 2.4], [0, 2.4]]);
       star(poly, 15.2, 33.9, 1.05); line([[8.7, 26], [8.2, 33.1]], 2.6); line([[8.6, 31.4], [20.9, 38.2]]); line([[12.6, 29.4], [12.6, 34.6]]); line([[17, 33.1], [17, 36.7]]); line([[2.8, 16], [2.8, 33.8]]); line([[0.3, 48.6], [6.5, 51.6]]); line([[1.5, 12], [1.5, 42]]); for (const X of [12, 18, 24, 34, 41]) line([[0, X], [2.2, X]]); line([[0, 25], [1.2, 25]], 2.4); line([[0, 31], [1.2, 31]], 2.4);
     });
-    const ring = (x: number) => both(tube(0.8, 0.66, 1.9, x, -1.5, 37.5, 22, true)), disc = (x: number) => both((() => { const g = new THREE.CircleGeometry(0.62, 20); g.translate(x, -1.5, 38 - JC); return g; })());
+    const ring = (x: number) => both(tube(0.8, 0.66, 1.9, x, -1.5, 37.5, 22, true));
     return {
       no: numbers(outward(body), JC, ['02', '08', '11', '15'], '#c22a22', 9.6, 0.1, 0.8, 0.15),
       skin: merge([outward(body), ...both(glove), ...both(outward(pod, 5, -1.5)), ...both(outer), ...both(stab)], JC), fins: merge([fin, fillet], JC), canopy: merge([outward(canopy, 0, 0.8)], JC),
-      dark: merge([...ring(4.1), ...ring(5.9), ...both(outward(mouth, 5, -1.5))], JC), glow: merge([...disc(4.1), ...disc(5.9)]),
+      dark: merge([...ring(4.1), ...ring(5.9), ...both(outward(mouth, 5, -1.5))], JC),
       mat: std({ map, roughness: 0.4, metalness: 0.08 }), fin: std({ color: 0xd3d7d5, roughness: 0.42, metalness: 0.08, side: THREE.DoubleSide }),
     };
   });
-  return { root: assemble([[p.skin, p.mat], p.no(), [p.fins, p.fin], [p.canopy, glass()], [p.dark, dark()], [p.glow, hot(), false]]) };
+  return lit(assemble([[p.skin, p.mat], p.no(), [p.fins, p.fin], [p.canopy, glass()], [p.dark, dark()]]), 'blackjack', BLACKJACK_NOZZLES, 0.62, 0.6);
 }
 
 /** Shahed-136: a 3.5 m flying wing with fins at the tips and a small propeller at the back. */

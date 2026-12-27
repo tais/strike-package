@@ -3,6 +3,7 @@ import { CORRIDOR, LocalGround } from './terrain.ts';
 import { Frame } from './route.ts';
 import { missionMap, type MissionMap } from './map.ts';
 import { CHAIN, points, times, toughen } from './arcade.ts';
+import { wear } from './engines.ts';
 import { CAT, DECK_Y, NOSE, ON_PATH, WHEELS, glide, onShip, wireFor, type Deck } from './deck.ts';
 import {
   AIR_KINDS, ENEMIES, WEAPONS, fit,
@@ -31,7 +32,8 @@ export type SimEvent =
   | { type: 'gun'; own: boolean; x: number; y: number; z: number }
   | { type: 'kill'; id: number; kind: EnemyKind; points: number }
   | { type: 'damage'; amount: number }
-  | { type: 'warn'; what: 'track' | 'launch' | 'lock' | 'deny' | 'empty'; key?: Key }
+  | { type: 'flameout'; left: boolean }
+  | { type: 'warn'; what: 'launch' | 'deny' | 'empty'; key?: Key }
   | { type: 'restock' }
   | { type: 'cat' }
   | { type: 'trap'; wire: number }
@@ -100,6 +102,8 @@ export interface Player extends V3 {
   vx: number; vy: number; vz: number; fwd: number; agl: number; ground: number;
   roll: number; pitch: number; yaw: number;
   hull: number; systems: { engine: number; radar: number; controls: number };
+  /** The engine that gives out first, 0 for the right one and 1 for the left, and whether it has. */
+  weak: number; out: boolean;
   fuel: number; counters: number; counterCool: number; rounds: number; spin: number; gunCarry: number;
   /** Rounds fired in the current burst, and the pause left before the next. */
   burst: number; burstRest: number;
@@ -230,7 +234,7 @@ export class World {
     const aim = (): Aim => ({ weapon: '', target: -1, lock: 0, inRange: false, range: 0, picked: false, others: 0 });
     this.player = {
       x: 0, y: 70, z: 0, vx: 0, vy: 0, vz: -jet.cruise, fwd: 0, agl: 70, ground: 0,
-      roll: 0, pitch: 0, yaw: 0, hull: jet.hull, systems: { engine: 1, radar: 1, controls: 1 },
+      roll: 0, pitch: 0, yaw: 0, hull: jet.hull, systems: { engine: 1, radar: 1, controls: 1 }, weak: seed & 1, out: false,
       fuel: jet.fuel, counters: jet.countermeasures, counterCool: 0, rounds: jet.gunRounds, spin: 0, gunCarry: 0, burst: 0, burstRest: 0,
       stores: { ...loadout.stores }, bay: 0, bayHold: 0, pending: [], fireCool: { air: 0, ground: 0 }, air: aim(), surface: aim(), stick: 0, breakFor: 0,
       burner: false, burn: 0, sigma: loadout.signature, alive: true, g: 1, decoys: fx.decoys, gear: 0, hook: false,
@@ -639,9 +643,10 @@ export class World {
     // Cannon.
     const g = WEAPONS[this.jet.gun];
     if (inp.gun && p.rounds > 0) p.spin = Math.min(1, p.spin + dt / g.spinUp!);
-    else { p.spin = Math.max(0, p.spin - dt * 5); p.gunCarry = 0; p.burst = 0; p.burstRest = 0; }
+    else { p.spin = Math.max(0, p.spin - dt * 5); p.gunCarry = inp.gun && p.gunCarry === -1 ? -1 : 0; p.burst = 0; p.burstRest = 0; }
     p.burstRest = Math.max(0, p.burstRest - dt);
-    if (inp.gun && p.rounds <= 0 && p.gunCarry === 0) { this.events.push({ type: 'warn', what: 'empty' }); p.gunCarry = 1; }
+    // Empty: say so once for each pull of the trigger. -1 remembers that it was said.
+    if (inp.gun && p.rounds <= 0 && p.gunCarry === 0) { this.events.push({ type: 'warn', what: 'empty' }); p.gunCarry = -1; }
     if (inp.gun && p.spin >= 1 && p.rounds > 0 && p.burstRest <= 0) {
       p.gunCarry += dt * g.rate!;
       while (p.gunCarry >= 1 && p.rounds > 0) { p.gunCarry--; p.rounds--; p.burst++; this.tally.rounds++; this.shootGun(); }
@@ -776,10 +781,9 @@ export class World {
     a.target = e.id; a.weapon = weapon; a.range = this.weaponRange(weapon);
     const d = dist2(p, e); a.inRange = d <= a.range;
     const quick = e.air ? this.fx.heat : this.fx.laser;
-    const was = a.lock, time = (WEAPONS[weapon].lockTime ?? 0.3) * (1 + (1 - p.systems.radar) * 1.5) * (quick ? 0.45 : 1) * (this.mission.arcade ? 0.4 : 1) * (WEAPONS[weapon].seeker === 'radar' ? e.def.jam ?? 1 : 1);
+    const time = (WEAPONS[weapon].lockTime ?? 0.3) * (1 + (1 - p.systems.radar) * 1.5) * (quick ? 0.45 : 1) * (this.mission.arcade ? 0.4 : 1) * (WEAPONS[weapon].seeker === 'radar' ? e.def.jam ?? 1 : 1);
     // A pod has the target sorted out before it comes into range.
     a.lock = a.inRange ? Math.min(1, a.lock + dt / time) : quick && d < a.range * 1.3 ? Math.min(0.9, a.lock + dt / time) : Math.max(0, a.lock - dt * 2);
-    if (was < 1 && a.lock >= 1) this.events.push({ type: 'warn', what: 'lock' });
   }
 
   /** True when what is already on its way to a target should be enough. */
@@ -912,7 +916,7 @@ export class World {
     p.stores = { ...this.loadout.stores }; p.rounds = this.jet.gunRounds; p.counters = this.jet.countermeasures; p.fuel = this.jet.fuel;
     p.burst = 0; p.burstRest = 0; this.nextCall = this.time + (this.mission.onCall?.rest ?? 0);
     const hurt = p.hull < this.jet.hull * 0.99 || Object.values(p.systems).some((v) => v < 0.99);
-    p.hull = Math.min(this.jet.hull, p.hull + this.jet.hull * REPAIR); p.systems = { engine: 1, radar: 1, controls: 1 }; p.decoys = this.fx.decoys;
+    p.hull = Math.min(this.jet.hull, p.hull + this.jet.hull * REPAIR); p.systems = { engine: 1, radar: 1, controls: 1 }; p.out = false; p.decoys = this.fx.decoys;
     this.events.push({ type: 'restock' });
     this.say(hurt ? 'Restocked and repaired' : 'Restocked', 'good');
   }
@@ -947,12 +951,10 @@ export class World {
       if (sees) sees = this.terrain.lineOfSight(e.x, e.y + (e.air ? 0 : 9), -e.z, p.x, p.y, -p.z);
       e.sees = sees;
       const acquire = (({ ewr: 1.6, samr: this.alert ? 1.5 : 2.6, corvette: 3.0, zsu: 0.9, boat: 1.3, flanker: 1.6 } as Record<string, number>)[e.kind] ?? 2) * this.jet.jamming * (this.mission.quick ?? 1);
-      const was = e.track;
       e.track = clamp(e.track + (sees ? dt / acquire : -dt / 1.1), 0, 1);
       if (e.track > 0.02) threat = Math.max(threat, 1);
       if (e.track >= 1) {
         anyTrack = true; threat = Math.max(threat, 2);
-        if (was < 1 && e.def.emits !== 'search') this.events.push({ type: 'warn', what: 'track' });
         if (e.kind === 'ewr' && !this.alert) this.raiseAlert();
       }
     }
@@ -1333,7 +1335,7 @@ export class World {
         const lead = d / 170;
         want = Math.atan2(p.x + p.vx * lead * 0.6 + (d > 260 ? Math.sin(e.seed) * 40 : 0) - e.x, -(p.z + p.vz * lead * 0.35 - e.z));
         if (e.track >= 1 && d < 470 && d > 150 && e.cool <= 0 && e.ammo > 2) {
-          e.ammo--; e.cool = 2.6;
+          e.ammo--; e.cool = 2.6 * (this.mission.quick ?? 1);
           this.fireAtPlayer(e, { seeker: 'radar', guide: -1, peak: 235, turn: 1.6, burn: 1.7, life: 4.2, damage: 46, up: 0 });
         }
         if ((d < 150 && Math.abs(wrapAngle(toPlayer - e.heading)) > 0.3) || d < 75 || ahead < 30) { e.state = 'pass'; e.timer = 0; }
@@ -1351,8 +1353,8 @@ export class World {
         const aim = Math.abs(wrapAngle(toPlayer - e.heading));
         if (ahead < -45 && d < 220 && aim < 0.4 && e.cool <= 0 && e.ammo > 0) {
           e.burst += dt;
-          if (e.burst > (this.hot() ? 0.45 : 0.9)) {
-            e.burst = 0; e.ammo--; e.cool = 5;
+          if (e.burst > (this.hot() ? 0.45 : 0.9) * (this.mission.quick ?? 1)) {
+            e.burst = 0; e.ammo--; e.cool = 5 * (this.mission.quick ?? 1);
             this.fireAtPlayer(e, { seeker: 'ir', guide: -1, peak: 215, turn: 2.0, burn: 0.9, life: 3.2, damage: 36, up: 0 });
           }
         }
@@ -1589,11 +1591,17 @@ export class World {
     p.hull -= amount;
     this.tally.damageTaken += amount;
     this.events.push({ type: 'damage', amount });
+    // Half the engines is half the push, until a tanker puts it right.
+    if (!p.out && p.hull > 0 && wear(p.hull / this.jet.hull, this.jet.engines).out) {
+      p.out = true; p.systems.engine = Math.min(p.systems.engine, 0.5); this.events.push({ type: 'flameout', left: p.weak === 1 }); this.say(`${p.weak ? 'Left' : 'Right'} engine out. Less speed.`, 'bad');
+    }
     if (this.rng() < (blast ? 0.95 : 0.07)) {
       const keys = ['engine', 'radar', 'controls'] as const;
       const k = keys[Math.floor(this.rng() * 3)];
       const before = p.systems[k];
-      p.systems[k] = Math.max(0, before - (blast ? 0.35 + this.rng() * 0.3 : 0.18));
+      const loss = blast ? 0.35 + this.rng() * 0.3 : 0.18;
+      // With one engine gone already, that is the damage. The other one keeps its afterburner.
+      if (k !== 'engine' || !p.out) p.systems[k] = Math.max(0, before - loss);
       if (before > 0.6 && p.systems[k] <= 0.6) {
         this.say({ engine: 'Engine damaged. Less speed.', radar: 'Radar damaged. Slower locks, shorter range.', controls: 'Flight controls damaged. Slower to turn.' }[k], 'bad');
       }

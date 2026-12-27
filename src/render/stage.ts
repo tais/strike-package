@@ -6,6 +6,7 @@ import { WEAPONS } from '../sim/data.ts';
 import type { Bomb, Entity, Missile, SimEvent, World } from '../sim/world.ts';
 import { clamp, damp } from '../sim/math.ts';
 import { CAT, DECK_Y, landing, onShip } from '../sim/deck.ts';
+import { wear } from '../sim/engines.ts';
 import { makeSky } from './env.ts';
 import { lampsReady, setLamp, setSky, useSun } from './light.ts';
 import { Landscape } from './landscape.ts';
@@ -13,22 +14,21 @@ import { LOOKS, type Look } from './looks.ts';
 import { Particles, type P } from './particles.ts';
 import { canvasTexture, release } from './models/kit.ts';
 import { makePlayerJet, type PlayerJet } from './models/jets.ts';
-import { FLANKER_NOZZLES, makeMunition, type UnitModel } from './models/enemies.ts';
-import { JET_SCALE, makeUnit } from './models/index.ts';
+import { makeMunition, type UnitModel } from './models/enemies.ts';
+import { ENGINES, JET_SCALE, makeUnit } from './models/index.ts';
 import { makeTanker } from './models/tanker.ts';
 import { HOT, Pod } from './pod.ts';
-import { BACKFIRE_NOZZLES, B52_PODS, BLACKJACK_NOZZLES, FULLBACK_NOZZLES } from './models/bombers.ts';
 import { Debris } from './debris.ts';
 
 const T = TSLns as any;
 const SHARP = 'strike-package-sharpness';
-const TILT = (51 * Math.PI) / 180, DIST = 276;
+const TILT = (51 * Math.PI) / 180, DIST = 306;
 /** Half the width of the square that has shadows, and two directions across it. */
-const SHADE = 400, RIGHT = new THREE.Vector3(), UP = new THREE.Vector3();
+const SHADE = 435, RIGHT = new THREE.Vector3(), UP = new THREE.Vector3();
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion();
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
-interface UnitView { e: Entity; u: UnitModel; smoke: number; aim: number; wrecked: boolean }
+interface UnitView { e: Entity; u: UnitModel; smoke: number; aim: number; wrecked: boolean; out: boolean }
 
 /** Draws the world. Reads the simulation, never changes it. */
 export class Stage {
@@ -47,7 +47,7 @@ export class Stage {
   private sun = new THREE.DirectionalLight(0xffe9cb, 3.5);
   /** Holds everything that moves, in the jet's own axes. It turns over the map as the route bends. */
   private rig = new THREE.Group();
-  private fog = { near: T.uniform(404), far: T.uniform(1294), color: T.uniform(new THREE.Color(0xb7c0c2)) };
+  private fog = { near: T.uniform(437), far: T.uniform(1327), color: T.uniform(new THREE.Color(0xb7c0c2)) };
   private decoys: THREE.Object3D[] = []; private lean = 0;
   private jet: PlayerJet | null = null;
   private land: Landscape | null = null;
@@ -66,7 +66,7 @@ export class Stage {
   private cloudAt = -900;
   private ease = 0; private swing = 0;
   /** How far the wings are swept back, for the one jet that can. */
-  private sweep = 0;
+  private sweep = 0; private out = false;
   private camX = 0; private camY = 60; private shake = 0; private boost = 0; private near = 0;
   /** Frame time: smoothed, the best this screen does, and for how long the current sharpness has been fine. */
   private slow = 0.016; private best = 1; private frames = 0; private easy = 0; private ratio = 0; private tried = false;
@@ -132,7 +132,7 @@ export class Stage {
     this.pod.reset(L.gain, L.exposure);
     this.land = new Landscape(world, L.dark); this.scene.add(this.land.group);
     this.land.update(0, 0, true);
-    this.camX = 0; this.camY = world.player.y; this.shake = this.boost = this.wreckT = 0; this.near = world.deck ? 1 : 0; this.cloudAt = -300; this.clouds.length = 0;
+    this.camX = 0; this.camY = world.player.y; this.shake = this.boost = this.wreckT = 0; this.out = false; this.near = world.deck ? 1 : 0; this.cloudAt = -300; this.clouds.length = 0;
     this.jet?.root.removeFromParent();
     const pods = !!world.mission.arcade, kind = [world.jetId, world.loadout.id, world.loadout.mix, ...world.extras, pods].join('/'); let j = this.jets.get(kind);
     if (!j) { const jet = makePlayerJet(world.jetId, world.loadout, world.extras, pods); jet.root.scale.setScalar(JET_SCALE); this.jets.set(kind, (j = { jet, sheets: this.dressWings(jet) })); }
@@ -260,7 +260,7 @@ export class Stage {
     put(this.camera.position, this.camX - Math.sin(this.swing) * back + rnd(-sh, sh), this.camY + Math.sin(TILT) * D + rnd(-sh, sh), cz + Math.cos(this.swing) * back);
     this.camera.lookAt(put(V, this.camX + rnd(-sh, sh) * 0.3, this.camY, cz)); this.camera.rotateZ(-this.lean);
     this.camera.updateMatrixWorld();
-    this.fog.near.value = 404 + (D - DIST) * 1.1; this.fog.far.value = 1294 + (D - DIST) * 1.1;
+    this.fog.near.value = 437 + (D - DIST) * 1.1; this.fog.far.value = 1327 + (D - DIST) * 1.1;
     // The square of shadows moves in whole dots, as the sun sees it. Otherwise every edge would crawl.
     const S = this.look.sun, dot = (2 * SHADE) / this.sun.shadow.mapSize.x, at = put(this.sun.target.position, this.camX, 20, cz - 72);
     const right = RIGHT.set(0, 1, 0).cross(S).normalize(), up = UP.crossVectors(S, right), r = at.dot(right), u = at.dot(up);
@@ -294,7 +294,9 @@ export class Stage {
     const w = this.world!, p = w.player, j = this.jet!, P = this.particles;
     j.root.position.set(p.x, p.y, p.z);
     j.root.rotation.set(p.pitch, -p.yaw, -p.roll, 'YXZ');
-    j.setBay(p.bay); j.setBurner(p.burn, t); j.setGear(p.gear, p.hook); this.sweep = damp(this.sweep, p.gear > 0.05 ? 0 : 0.12 + 0.88 * p.burn, 0.45, dt); j.setSweep(this.sweep); if (w.deck) this.drawDeck(w.deck, dt);
+    // An engine that gave out stays cold, and a single one on its last legs sputters.
+    const W = wear(p.hull / w.jet.hull, j.nozzles.length), lost = p.out ? p.weak : -1, cough = W.rough && Math.sin(t * 19) + Math.sin(t * 31.7) > 0.7 ? 0.3 : 1;
+    j.setOut(lost); j.setBay(p.bay); j.setBurner(p.burn * cough, t); j.setGear(p.gear, p.hook); this.sweep = damp(this.sweep, p.gear > 0.05 ? 0 : 0.12 + 0.88 * p.burn, 0.45, dt); j.setSweep(this.sweep); if (w.deck) this.drawDeck(w.deck, dt);
     const seen: Record<string, number> = {};
     for (const h of j.hung) { const n = (seen[h.kind] = (seen[h.kind] ?? 0) + 1); h.mesh.visible = n <= w.externalLeft(h.kind); }
     this.flame.intensity = 0; this.air.hot.value = 0;
@@ -313,10 +315,10 @@ export class Stage {
     if (this.look.dark === 1) for (const s of [-1, 1]) { V.set(j.tip[0] * s, j.tip[1], j.tip[2]).applyMatrix4(j.root.matrix); P.spot(V.x, V.y, V.z, 1.5, 0.35, 1.5, 0.6, 0.8); }
     // Exhaust: heat haze when dry, a long flame with shock diamonds when lit.
     const back = V.set(0, 0, 1).applyQuaternion(j.root.quaternion).clone();
-    const nozzles = j.nozzles.map((n) => ({ at: new THREE.Vector3(...n.at).applyMatrix4(j.root.matrix), r: n.r / 0.5 })), noz = nozzles[0].at;
+    const all = j.nozzles.map((n) => ({ at: new THREE.Vector3(...n.at).applyMatrix4(j.root.matrix), r: n.r / 0.5 })), nozzles = all.filter((_, i) => i !== lost), noz = nozzles[0].at;
     // Where the hot air trails, on the screen.
     { const L = 30 + 26 * p.burn, g = w.frame, put = (x: number, y: number, z: number) => V.set(g.mapX(x, z), y, g.mapZ(x, z)).project(this.camera); let v = put(noz.x * 0.5 + nozzles[nozzles.length - 1].at.x * 0.5, noz.y, noz.z + 2); this.air.a.value.set(v.x * 0.5 + 0.5, 0.5 - v.y * 0.5); v = put(noz.x + back.x * L, noz.y + back.y * L, noz.z + back.z * L); this.air.b.value.set(v.x * 0.5 + 0.5, 0.5 - v.y * 0.5); this.air.hot.value = 0.55 + 0.75 * p.burn; }
-    const f = w.jet.afterburning ? p.burn : 0;
+    const f = w.jet.afterburning ? p.burn * cough : 0;
     if (f > 0.04) { this.flame.position.set(noz.x + back.x * 12, noz.y + back.y * 12, noz.z + back.z * 12); this.flame.intensity = f * 900 * (0.9 + Math.random() * 0.2) * (0.35 + 0.65 * this.look.dark); P.lamp(noz.x, noz.y, noz.z + 10, 60, 0.5 * f, 0.3 * f, 0.16 * f); }
     if (f > 0.04) for (const { at: q0, r } of nozzles) {
       const L = 27 * f * (w.extras.includes('engine') ? 1.2 : 1) * (0.88 + Math.random() * 0.24) * (nozzles.length > 1 ? 0.92 : 1);
@@ -335,7 +337,8 @@ export class Stage {
       list.push([fr.mapX(tip.x, tip.z), tip.y, fr.mapZ(tip.x, tip.z), clamp(0.12 + pull * 1.1, 0, 1), pull]); if (list.length > 90) list.shift();
       for (let n = 1; n < list.length; n++) { const a = list[n - 1], b = list[n], va = a[3] * a[4], vb = b[3] * b[4]; if (va + vb > 0.02) P.ribbon(a[0], a[1], a[2], b[0], b[1], b[2], 0.45 + (1 - a[3]) * 1.3, 0.45 + (1 - b[3]) * 1.3, 0.96 * aR, 0.98 * aG, aB, va * 0.75, vb * 0.75); }
     });
-    const hurt = p.hull / w.jet.hull; if (hurt < 0.62) { const k = 1 - hurt / 0.62; if (Math.random() < 0.35 + k) this.smokePuff(noz.x, noz.y, noz.z, 1.6, 5 + k * 5, 0.24 - k * 0.12, 0.3 + k * 0.4, 1.5); }
+    const bad = all[Math.min(p.weak, all.length - 1)].at; if (p.out && !this.out) this.flameout(bad, p); this.out = p.out;
+    if (W.first) this.smoking(bad, p, W.first, p.hull < w.jet.hull * 0.25, 1, t, dt); if (W.second) this.smoking(noz, p, W.second, false, 1, t, dt);
   }
 
   /** Steam off the catapult, and the plate that keeps the exhaust off the jets behind. */
@@ -350,7 +353,7 @@ export class Stage {
     for (const e of w.entities) {
       live.add(e.id);
       let v = this.units.get(e.id);
-      if (!v) { v = { e, u: makeUnit(e.kind), smoke: 0, aim: 0, wrecked: false }; this.units.set(e.id, v); this.rig.add(v.u.root); v.u.root.traverse((o) => o.layers.enable(HOT)); }
+      if (!v) { v = { e, u: makeUnit(e.kind), smoke: 0, aim: 0, wrecked: false, out: false }; this.units.set(e.id, v); this.rig.add(v.u.root); v.u.root.traverse((o) => o.layers.enable(HOT)); }
       const r = v.u.root;
       r.position.set(e.x, e.y, e.z);
       if (e.air) r.rotation.set(e.pitch, -e.heading, -e.roll, 'YXZ');
@@ -394,24 +397,14 @@ export class Stage {
           P.lamp(e.x, e.y + 7, e.z, 42 * Math.sqrt(big), 1.5 * q, 0.66 * q, 0.22 * q);
         }
       } else if (e.kind === 'flanker') {
-        r.updateMatrix();
-        const hot = e.state === 'extend' || e.state === 'ingress' ? 1 : 0.35;
-        for (const n of FLANKER_NOZZLES) {
-          const a = V.set(...n).multiplyScalar(1.5).applyMatrix4(r.matrix).clone(), b = V.set(0, 0, 1).applyQuaternion(r.quaternion), L = 13 * hot * rnd(0.85, 1.1);
-          P.streak(a.x, a.y, a.z, a.x + b.x * L, a.y + b.y * L, a.z + b.z * L, 1.1, 2.4, 1.0, 0.45, 0.8);
-        }
+        this.engines(v, e.state === 'extend' || e.state === 'ingress' ? 1 : 0.35, t, dt);
       } else if (e.kind === 'shahed') {
         // A thin trail of two-stroke smoke.
         if (Math.random() < dt * 9) P.add({ x: e.x, y: e.y, z: e.z + 5, life: 1.1, size: 0.7, grow: 2.2, r: 0.62, g: 0.64, b: 0.68, a: 0.2 });
       } else if (e.slot) {
-        // Bombers: a glow in the nozzles, and smoke once they are hurt.
-        r.updateMatrix(); const back = V.set(0, 0, 1).applyQuaternion(r.quaternion).clone();
-        const jets = e.kind === 'backfire' ? BACKFIRE_NOZZLES : e.kind === 'fullback' ? FULLBACK_NOZZLES : e.kind === 'blackjack' ? BLACKJACK_NOZZLES : [], size = e.kind === 'backfire' ? 1.25 : e.kind === 'fullback' ? 1.5 : 1.1, push = e.kind === 'blackjack' ? 0.8 : e.kind === 'fullback' ? 0.8 : 1;
-        for (const n of jets) { const a = V.set(...n).multiplyScalar(size).applyMatrix4(r.matrix), L = 15 * push * rnd(0.85, 1.1); P.streak(a.x, a.y, a.z, a.x + back.x * L, a.y + back.y * L, a.z + back.z * L, 1.5, 2.2, 0.95, 0.42, 0.75); }
-        // Eight old engines leave four thin trails of smoke.
-        if (e.kind === 'b52') for (const n of B52_PODS) if (Math.random() < dt * 9) { const a = V.set(...n).multiplyScalar(1.1).applyMatrix4(r.matrix); P.add({ x: a.x, y: a.y, z: a.z + 4, life: 1.7, size: 1.1, grow: 2.4, r: 0.2, g: 0.2, b: 0.21, a: 0.17 }); }
-        const hurt = 1 - e.hp / e.def.hp; if (hurt > 0.3 && Math.random() < 0.3 + hurt) this.smokePuff(e.x + 3, e.y, e.z + 12, 2.4, 9 + hurt * 7, 0.2 - hurt * 0.1, 0.35 + hurt * 0.4, 1.7);
-        if (hurt > 0.62) P.add({ x: e.x + 3, y: e.y, z: e.z + 8, vx: e.vx * 0.8, vz: e.vz * 0.8, life: 0.3, size: 3.2, r: 3.6, g: 1.4, b: 0.4, a: 0.7, add: true, tile: 2 });
+        this.engines(v, 1, t, dt);
+      } else if (e.kind === 'hind') {
+        this.engines(v, 0, t, dt);
       } else if (e.kind === 'asm') {
         if (e.state === 'go') { P.streak(e.x, e.y, e.z + 9, e.x, e.y, e.z + 40, 2.2, 5, 2.6, 1.1, 1); P.spot(e.x, e.y, e.z + 11, 6, 3.4, 1.9, 0.9, 0.8); P.lamp(e.x, e.y, e.z + 14, 50, 0.9, 0.5, 0.25); for (let i = 0; i < 3; i++) P.add({ x: e.x + rnd(-1, 1), y: e.y + rnd(-1, 1), z: e.z + 12 + rnd(0, 7), vy: 1.5, life: rnd(2, 3.2), size: 1.8, grow: 7, r: 0.9, g: 0.9, b: 0.92, a: 0.5, spin: rnd(-0.5, 0.5) }); }
       } else if (e.kind === 'carrier' || e.kind === 'destroyer') {
@@ -552,6 +545,35 @@ export class Stage {
     // Its lit side faces the sun, whichever way the camera looks.
     const e = this.camera.matrixWorld.elements, S = this.look.sun, lit = Math.atan2(S.x * e[4] + S.y * e[5] + S.z * e[6], S.x * e[0] + S.y * e[1] + S.z * e[2]);
     for (const c of this.clouds) { c.x += dt * 2; c.rot = lit + c.twist; c.a = Math.min(1, this.look.cloud * 1.6) * clamp((Math.hypot(c.x - px, c.z - pz) - 34) / 80, 0.12, 1); }
+  }
+
+  /** Flames and damage of another aircraft's engines: they smoke, and one goes out for good. */
+  private engines(v: UnitView, power: number, t: number, dt: number) {
+    const e = v.e, r = v.u.root, E = ENGINES[e.kind]!, n = E.at.length, W = wear(e.hp / e.def.hp, n), bad = e.id % n, F = E.flame, P = this.particles;
+    if (Math.abs(e.z - this.world!.player.z) > 900) return;
+    r.updateMatrix(); const put = (i: number) => new THREE.Vector3(...E.at[i]).applyMatrix4(r.matrix);
+    if (W.out && !v.out) { v.out = true; v.u.stop?.(bad); this.flameout(put(bad), e); }
+    if (F && power) { const back = V.set(0, 0, 1).applyQuaternion(r.quaternion).clone(); for (let i = 0; i < n; i++) if (!W.out || i !== bad) { const a = put(i), L = F[0] * power * rnd(0.85, 1.1); P.streak(a.x, a.y, a.z, a.x + back.x * L, a.y + back.y * L, a.z + back.z * L, F[1], F[2], F[3], F[4], F[5]); } }
+    // Eight old engines leave four thin trails of smoke.
+    if (e.kind === 'b52') for (let i = 0; i < n; i++) if ((!W.first || i !== bad) && Math.random() < dt * 9) { const a = put(i); P.add({ x: a.x, y: a.y, z: a.z + 4, life: 1.7, size: 1.1, grow: 2.4, r: 0.2, g: 0.2, b: 0.21, a: 0.17 }); }
+    const size = e.kind === 'hind' ? 0.9 : e.slot && e.kind !== 'fullback' ? 1.5 : 1.1;
+    if (W.first) this.smoking(put(bad), e, W.first, W.second > 0, size, t, dt, 0.45); if (W.second) this.smoking(put(n - 1 - bad), e, W.second, false, size, t, dt, 0.45);
+  }
+
+  /** Smoke from a hurt engine, `k` from a thin grey haze to thick black. The puffs come evenly in time, so the trail has no gaps and is the same at any frame rate. Fewer of them (`share`) for the others, who can be many. */
+  private smoking(at: THREE.Vector3, v: { vx: number; vy: number; vz: number }, k: number, fire: boolean, size: number, t: number, dt: number, share = 1) {
+    const rate = (30 + 12 * k) * share, shade = 0.4 - k * 0.33, wide = size * (share < 1 ? 1.25 : 1);
+    for (let q = Math.floor(t * rate); q > (t - dt) * rate; q--) {
+      const b = t - q / rate; this.particles.add({ x: at.x - v.vx * b, y: at.y - v.vy * b, z: at.z - v.vz * b + 0.8, vx: rnd(-1.4, 1.4), vy: rnd(-0.6, 2.4), vz: rnd(-1, 1), life: (0.8 + k) * (share < 1 ? 0.7 : 1) * rnd(0.8, 1.2), size: (1 + k * 1.1) * wide, grow: (3.6 + k * 7) * wide, r: shade, g: shade, b: shade * 1.05, a: 0.16 + k * 0.52, spin: rnd(-0.8, 0.8), fadeIn: 0.02 });
+    }
+    if (fire && Math.random() < dt * 26) this.particles.add({ x: at.x, y: at.y, z: at.z + 1, vx: v.vx * 0.85, vy: v.vy * 0.85, vz: v.vz * 0.85, life: 0.24, size: 1.35 * size, r: 3.6, g: 1.4, b: 0.4, a: 0.7, add: true, tile: 2, spin: rnd(-2, 2) });
+  }
+
+  /** An engine gives out: a lick of flame, sparks and a clot of black smoke. */
+  private flameout(at: THREE.Vector3, v: { vx: number; vy: number; vz: number }) {
+    const P = this.particles, { x, y, z } = at; P.add({ x, y, z: z + 1, vx: v.vx * 0.8, vy: v.vy, vz: v.vz * 0.8, life: 0.35, size: 3.2, grow: 9, r: 5, g: 2.2, b: 0.7, a: 0.9, add: true, tile: 2, spin: 2 });
+    for (let i = 0; i < 14; i++) P.add({ x, y, z, vx: v.vx * 0.6 + rnd(-16, 16), vy: rnd(-8, 18), vz: v.vz * 0.6 + rnd(-6, 26), lift: -50, drag: 0.7, life: rnd(0.3, 0.8), size: rnd(0.12, 0.26), r: 5, g: 2.4, b: 0.8, a: 1, add: true, line: rnd(0.03, 0.06), fadeIn: 0 });
+    for (let i = 0; i < 6; i++) this.smokePuff(x + rnd(-1, 1), y + rnd(-1, 1), z + rnd(0, 4), 2, 11, 0.06, 0.6, 1.8);
   }
 
   private smokePuff(x: number, y: number, z: number, size: number, grow: number, shade: number, a: number, life: number) {

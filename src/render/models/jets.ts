@@ -10,6 +10,8 @@ export interface PlayerJet {
   /** Engine nozzles (centre and radius), wingtip and gun muzzle, in the jet's own metres. */
   nozzles: { at: V; r: number }[]; tip: V; gun: V; wing: [number, number];
   setBay(open: number): void; setBurner(v: number, t: number): void;
+  /** Which nozzle has gone cold, or -1. */
+  setOut(nozzle: number): void;
   /** Wheels down (1) or up (0), and the hook that catches the wire. Only the carrier jet has them. */
   setGear(down: number, hook: boolean): void;
   /** Wings forward (0) or swept back (1). Only the F-14 has them. */
@@ -478,20 +480,20 @@ export function makePlayerJet(id: JetId, { id: load, mix }: Pick<Loadout, 'id' |
   let jet: PlayerJet;
   if (id === 'f35a') {
     const m = makeF35();
-    jet = { root: m.root, setSweep() {}, nozzles: [{ at: [0, 0.02, F35_NOZZLE + 0.1], r: 0.5 }], tip: F35_TIP, gun: [-1.2, 0.6, -2.4], wing: [1.4, 3.4], setBay: m.setBay, setBurner: m.setBurner, setGear() {}, hung: [] };
+    jet = { root: m.root, setSweep() {}, nozzles: [{ at: [0, 0.02, F35_NOZZLE + 0.1], r: 0.5 }], tip: F35_TIP, gun: [-1.2, 0.6, -2.4], wing: [1.4, 3.4], setBay: m.setBay, setBurner: m.setBurner, setOut() {}, setGear() {}, hung: [] };
   } else {
     if (!cache.has(id)) cache.set(id, fine(MAKERS[id]!));
     const s = cache.get(id)!, root = new THREE.Group();
     for (const [g, m] of s.parts) { const q = new THREE.Mesh(g, m); q.castShadow = true; q.receiveShadow = true; root.add(q); }
     const hot = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    for (const n of s.nozzles) { const q = new THREE.Mesh(new THREE.CircleGeometry(n.r * 0.92, 20), hot); q.position.set(n.at[0], n.at[1], n.at[2] - 0.28); root.add(q); }
+    const discs = s.nozzles.map((n) => { const q = new THREE.Mesh(new THREE.CircleGeometry(n.r * 0.92, 20), hot); q.position.set(n.at[0], n.at[1], n.at[2] - 0.28); root.add(q); return q; });
     const cool = id === 'a10c' ? 0.25 : 1, W = s.swing, tip: V = [...s.tip];
     const wings = W?.geo.map((g, i) => { const q = new THREE.Mesh(g, W.mat); q.castShadow = q.receiveShadow = true; q.position.set(i ? -W.hinge[0] : W.hinge[0], W.hinge[1], W.hinge[2]); root.add(q); return q; });
     const legs = s.gear?.slice(0, 2).map((g) => { const q = new THREE.Mesh(g as THREE.BufferGeometry, s.gear![2]); q.castShadow = true; q.visible = false; root.add(q); return q; });
     jet = {
       // The wing tips move along, so the vapour still starts in the right place.
       setSweep(k) { if (!wings) return; const a = k * W!.angle, c = Math.cos(a), n = Math.sin(a), x = s.tip[0] - W!.hinge[0], z = s.tip[2] - W!.hinge[2]; wings[0].rotation.y = -a; wings[1].rotation.y = a; tip[0] = W!.hinge[0] + x * c - z * n; tip[2] = W!.hinge[2] + x * n + z * c; },
-      root, nozzles: s.nozzles, tip, gun: s.gun, wing: s.wing, hung: [], setBay() {},
+      root, nozzles: s.nozzles, tip, gun: s.gun, wing: s.wing, hung: [], setBay() {}, setOut(k) { discs.forEach((q, i) => { q.visible = i !== k; }); },
       // The wheels fold up into the belly.
       setGear(down, hook) { if (!legs) return; legs[0].visible = down > 0.02; legs[0].scale.y = down; legs[1].visible = hook; },
       setBurner(v, t) { const f = 0.92 + 0.08 * Math.sin(t * 90); hot.opacity = (0.3 + 0.65 * v) * f * cool; hot.color.setRGB(1.2 + v * 3, 0.42 + v * 1.7, 0.14 + v); },

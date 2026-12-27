@@ -274,6 +274,15 @@ export function weather(c: CanvasRenderingContext2D, w: number, h: number, amoun
   }
 }
 
+/** The glow in the nozzles, as one mesh for all engines. `stop` puts out one of them: the mesh gets a shape without it, so it stays one thing to draw. */
+export function glows(shapes: Map<string, THREE.BufferGeometry>, key: string, at: [number, number, number][], r: number, inset: number, mat: THREE.Material): { mesh: THREE.Mesh; stop(i: number): void } {
+  const shape = (skip: number) => {
+    const k = key + skip; if (!shapes.has(k)) shapes.set(k, merge(at.filter((_, i) => i !== skip).map(([x, y, z]) => { const g = new THREE.CircleGeometry(r, 20); g.translate(x, y, z - inset); return g; })));
+    return shapes.get(k)!;
+  };
+  const mesh = new THREE.Mesh(shape(-1), mat); return { mesh, stop(i) { mesh.geometry = shape(i); } };
+}
+
 /** Take a model out of the picture for good, so the renderer lets go of what it kept for it. Shared shapes and materials stay. */
 export function release(root: THREE.Object3D) { root.removeFromParent(); root.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as any).dispose(); }); }
 

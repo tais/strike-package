@@ -1,5 +1,6 @@
 import type { World } from './sim/world.ts';
 import { clamp } from './sim/math.ts';
+import { wear } from './sim/engines.ts';
 import type { JetId } from './sim/data.ts';
 
 /**
@@ -33,8 +34,8 @@ export class Sound {
   private gun!: { g: GainNode; f: BiquadFilterNode; lfo: OscillatorNode; sub: OscillatorNode; sg: GainNode }; private firing = false;
   private tone!: { o: OscillatorNode; g: GainNode }; private growl!: { o: OscillatorNode; g: GainNode }; private hiss!: GainNode;
   private jet: JetId = 'f35a'; private weapon = 'gau22'; private mix!: GainNode; private echo = false;
-  private bang!: GainNode; private duck!: GainNode; private room!: GainNode; private brown!: AudioBuffer; private booms = 0;
-  private gunUntil = 0; private lastBoom = 0; private ping = 0;
+  private bang!: GainNode; private duck!: GainNode; private room!: GainNode; private brown!: AudioBuffer; private crack!: AudioBuffer; private tear!: AudioBuffer; private roll!: AudioBuffer; private bits!: AudioBuffer; private booms = 0;
+  private gunUntil = 0; private lastBoom = 0; private ping = 0; private held = 0;
   muted = false;
 
   /** Browsers only allow sound after a click or key press. */
@@ -50,6 +51,7 @@ export class Sound {
     const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // Rumble: noise with far more low than high in it.
     this.brown = c.createBuffer(1, c.sampleRate * 4, c.sampleRate); const bd = this.brown.getChannelData(0); let low = 0; for (let i = 0; i < bd.length; i++) { low = (low + 0.02 * (Math.random() * 2 - 1)) / 1.02; bd[i] = low * 3.5; }
+    this.shocks(c);
     const round = c.createWaveShaper(), curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) curve[i] = Math.tanh(((i - 512) / 512) * 2.6) * 0.8; round.curve = curve; round.oversample = '2x';
     this.bang = c.createGain(); this.bang.gain.value = this.muted ? 0 : 0.45; this.bang.connect(round).connect(c.destination);
     // The open air answers late and dull: a tail made of fading noise, longer between mountains.
@@ -70,7 +72,7 @@ export class Sound {
     // A heat seeker's growl when it sees something hot, and the hiss of an open radio.
     const go = c.createOscillator(); go.type = 'sawtooth'; go.frequency.value = 118; const gl = c.createBiquadFilter(); gl.type = 'bandpass'; gl.frequency.value = 620; gl.Q.value = 1.6; const ggn = c.createGain(); ggn.gain.value = 0; go.connect(gl).connect(ggn).connect(this.out); go.start(); this.growl = { o: go, g: ggn };
     this.hiss = loop('bandpass', 2100, 0.8, this.out).g;
-    const o = c.createOscillator(); o.type = 'square'; const g = c.createGain(); g.gain.value = 0; const of = c.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 2600; o.connect(of).connect(g).connect(this.out); o.start(); this.tone = { o, g };
+    const o = c.createOscillator(); o.type = 'square'; o.frequency.value = 940; const g = c.createGain(); g.gain.value = 0; const of = c.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 2600; o.connect(of).connect(g).connect(this.out); o.start(); this.tone = { o, g };
     this.fit(this.jet, this.weapon, this.echo);
   }
 
@@ -100,52 +102,69 @@ export class Sound {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.005); g.gain.setValueAtTime(vol, t + dur - 0.01); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(g).connect(this.out); o.start(t); o.stop(t + dur + 0.02);
   }
 
-  /** One layer of an explosion: noise through a falling filter, straight to the bang's own way out. */
-  private layer(src: AudioBuffer, type: BiquadFilterType, from: number, to: number, t: number, rise: number, dur: number, vol: number, wet = 0) {
-    const c = this.ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = src; s.loop = true; f.type = type; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + rise); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g); g.connect(this.bang); if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w).connect(this.room); w.gain.setValueAtTime(wet, t); }
-    s.start(t, Math.random()); s.stop(t + dur + 0.05); return s;
+  /** What explosions are made of. Even noise that fades sounds like a drum; a real blast is ragged, so these are drawn once with all their cracks and lumps in them. */
+  private shocks(c: AudioContext) {
+    const R = c.sampleRate, rnd = Math.random, make = (sec: number, f: (i: number) => number) => { const b = c.createBuffer(1, Math.floor(R * sec), R), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = f(i); return b; };
+    // The shock wave and its first echoes off the ground: a handful of hard spikes within a few hundredths of a second.
+    const hits = [[0, 1], [0.0035, 0.6], [0.009, 0.75], [0.016, 0.45], [0.026, 0.5], [0.041, 0.3], [0.06, 0.22]]; let k = 0, kick = 0, tone = 0;
+    this.crack = make(0.2, (i) => { while (k < hits.length && i >= hits[k][0] * R) kick = Math.max(kick, hits[k++][1]); kick *= Math.exp(-1 / (R * 0.0022)); tone += (rnd() * 2 - 1 - tone) * 0.7; return Math.tanh(tone * kick * 4); });
+    // Torn air: noise that keeps tearing open and closing again, about sixty times a second and never evenly.
+    let open = 0; this.tear = make(3, () => { if (rnd() < 62 / R) open = Math.max(open, 0.35 + rnd() * 0.65); open *= Math.exp(-1 / (R * 0.011)); return Math.tanh((rnd() * 2 - 1) * (0.16 + open) * 1.9); });
+    // Rolling thunder: rumble that swells and sinks, with some grit in it.
+    let low = 0, mid = 0, swell = 0.5, to = 0.5; this.roll = make(5, () => { if (rnd() < 7 / R) to = 0.25 + rnd() * 0.75; swell += (to - swell) * (9 / R); const n = rnd() * 2 - 1; low = (low + 0.02 * n) / 1.02; mid += (n - mid) * 0.07; return (low * 3.2 + mid * 0.55) * swell; });
+    // Pieces coming down: loose ticks and clatter.
+    let tick = 0, dull = 0, soft = 0.5; this.bits = make(3, () => { if (rnd() < 17 / R) { tick = 0.15 + rnd() * rnd() * 0.85; soft = 0.25 + rnd() * 0.6; } tick *= Math.exp(-1 / (R * 0.009)); dull += (rnd() * 2 - 1 - dull) * soft; return dull * tick * 1.6; });
+  }
+  /** One layer of an explosion through a closing filter, straight to the bang's own way out. It starts at once and dies away in `fade` seconds for each 9 dB. */
+  private layer(src: AudioBuffer, type: BiquadFilterType, from: number, to: number, t: number, rise: number, fade: number, vol: number, wet = 0) {
+    const c = this.ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), once = src === this.crack; s.buffer = src; s.loop = !once; s.playbackRate.value = 0.88 + Math.random() * 0.24; f.type = type; f.frequency.setValueAtTime(from, t); f.frequency.setTargetAtTime(to, t + rise, fade * 1.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + rise); g.gain.setTargetAtTime(0, t + rise, fade); s.connect(f).connect(g); g.connect(this.bang); if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w).connect(this.room); }
+    s.start(t, once ? 0 : Math.random() * src.duration); s.stop(t + rise + fade * 7);
   }
   /**
-   * An explosion in four parts: the crack of the shock wave, a thump that drops in pitch and is felt more than heard,
-   * the roar of the fire, and a rumble that rolls away. Small ones get the first two; far ones lose the crack, as air swallows high sounds first.
+   * An explosion: the crack of the shock wave, the blast that tears the air, a thump under it that is felt more than heard,
+   * the roar of the fire, thunder that rolls away and pieces coming down. Small ones are mostly crack and blast; far ones lose the crack, as air swallows high sounds first.
    */
   boom(size: number, dist: number) {
     const c = this.ctx; if (!c) return; const now = c.currentTime; if (now - this.lastBoom < 0.045 || (size < 1 && this.booms > 7) || this.booms > 14) return; this.lastBoom = now;
-    const near = clamp(1.2 - dist / 480, 0.1, 1), big = clamp(size / 3.4, 0.12, 1.15), v = near * clamp(0.06 + size * 0.27, 0.12, 1.05), t = now + Math.min(0.26, dist / 1500), len = 0.45 + size * 0.36, pitch = 0.92 + Math.random() * 0.16;
+    // The more that are still going off, the softer the next one, or a busy arcade fight piles up into one wall of noise.
+    const crowd = 1 / (1 + 0.16 * Math.max(0, this.booms - 1)), near = clamp(1.2 - dist / 480, 0.1, 1), big = clamp(size / 3.4, 0.12, 1.15), v = near * clamp(0.06 + size * 0.27, 0.12, 1.05) * crowd, t = now + Math.min(0.26, dist / 1500), pitch = 0.9 + Math.random() * 0.2;
     this.booms++;
-    this.layer(this.noise, 'highpass', 2600, 700, t, 0.0015, 0.05 + 0.03 * big, v * near * 0.95);
-    this.layer(this.noise, 'lowpass', (1500 + 2600 * near) * pitch, 70, t, 0.004, len, v * 0.95, 0.5);
-    const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime((175 - 50 * big) * pitch, t); o.frequency.exponentialRampToValueAtTime((46 - 14 * big) * pitch, t + 0.16 + 0.16 * big);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * 1.5, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3 + 0.75 * big); o.connect(g).connect(this.bang); o.start(t); o.stop(t + 0.4 + 0.75 * big); o.onended = () => { this.booms--; };
+    this.layer(this.crack, 'lowpass', 1800 + 12000 * near * near, 1500, t, 0.0004, 0.05 + 0.03 * big, v * near * 1.9);
+    this.layer(this.tear, 'lowpass', (1700 + 4600 * near) * pitch, 420, t, 0.002, 0.095 + 0.075 * size, v * 1.35, 0.4);
+    const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime((150 - 45 * big) * pitch, t); o.frequency.exponentialRampToValueAtTime((44 - 13 * big) * pitch, t + 0.12 + 0.12 * big);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * 1.05, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3 + 0.75 * big); o.connect(g).connect(this.bang); o.start(t); o.stop(t + 0.4 + 0.75 * big); o.onended = () => { this.booms--; };
+    this.layer(this.brown, 'lowpass', 210, 70, t, 0.004, 0.07 + 0.11 * big, v * 2.3);
     if (size >= 1.4) {
-      this.layer(this.brown, 'lowpass', 340, 60, t + 0.05, 0.12, 1.3 + size * 0.75, v * 1.5, 0.35);
-      // Bits coming down.
-      for (let i = 0; i < size * 2.5; i++) this.layer(this.noise, 'bandpass', 900 + Math.random() * 2400, 400, t + 0.45 + Math.random() * 1.3, 0.002, 0.05 + Math.random() * 0.05, v * 0.09);
+      this.layer(this.tear, 'lowpass', 1300 * pitch, 240, t + 0.03, 0.05, 0.14 + 0.09 * size, v * 0.5, 0.4);
+      this.layer(this.roll, 'lowpass', 620, 130, t + 0.06, 0.14, 0.3 + 0.17 * size, v * 1.25, 0.35);
+      this.layer(this.bits, 'bandpass', 2600, 1300, t + 0.3, 0.12, 0.3 + 0.12 * size, v * 0.42);
       // A big one close by drowns the engines for a moment, which makes it sound far louder than it is.
       const d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(1 - 0.6 * near * Math.min(1, big), t, 0.012); d.setTargetAtTime(1, t + 0.22 + 0.2 * big, 0.28);
     }
-    if (this.echo && size > 0.9) { this.layer(this.brown, 'lowpass', 420, 60, t + 0.5, 0.06, 1.5, v * 0.8); this.layer(this.brown, 'lowpass', 280, 50, t + 1.05, 0.1, 2, v * 0.45); }
+    if (this.echo && size > 0.9) { this.layer(this.roll, 'lowpass', 700, 160, t + 0.5, 0.05, 0.3, v * 0.75); this.layer(this.roll, 'lowpass', 420, 110, t + 1.05, 0.08, 0.4, v * 0.45); }
   }
-  launch(own: boolean) { this.burst(own ? 2600 : 1800, 260, own ? 1.1 : 1.3, own ? 0.42 : 0.3, 'bandpass'); }
+  /** Somebody else's launch is only heard nearby: the warning receiver already tells of it. */
+  launch(own: boolean, dist: number) { const v = own ? 0.42 : 0.24 * clamp(1.15 - dist / 330, 0, 1); if (v > 0.01) this.burst(own ? 2600 : 1800, 260, own ? 1.1 : 1.3, v, 'bandpass'); }
   release() { this.burst(300, 90, 0.18, 0.5); }
   /** Steam and the thump of the catapult; then tyres, the wire paying out and the jet coming to a stop. */
   cat() { this.burst(5200, 1200, 2.4, 0.3, 'bandpass'); this.burst(240, 50, 0.5, 0.9); this.burst(180, 45, 0.6, 0.9, 'lowpass', 2.75); }
   trap() { this.burst(2900, 900, 0.32, 0.4, 'bandpass'); this.burst(260, 45, 0.5, 1); this.burst(1500, 240, 1.9, 0.3, 'bandpass', 0.12); }
   flares() { for (let i = 0; i < 4; i++) this.burst(1500, 300, 0.12, 0.28, 'bandpass', i * 0.06); this.burst(5200, 2600, 0.26, 0.2, 'highpass', 0.05); }
-  turn() { this.beep(1480, 0.06, 0.16, 0, 'square'); this.beep(1480, 0.06, 0.16, 0.1, 'square'); }
   fire() { if (this.ctx) this.gunUntil = this.ctx.currentTime + 0.07; }
   hit() { this.burst(2400, 200, 0.14, 0.35, 'bandpass'); }
-  lock() { this.beep(1320, 0.07, 0.11); this.beep(1760, 0.09, 0.11, 0.08); }
+  /** An engine quits: a cough, and the fans running down. */
+  flameout() { this.burst(520, 45, 0.45, 0.7); this.burst(1500, 90, 1.9, 0.26, 'bandpass', 0.12); }
   restock() { this.burst(700, 160, 0.3, 0.45); this.beep(660, 0.09, 0.12, 0.1); this.beep(880, 0.09, 0.12, 0.21); this.beep(1320, 0.16, 0.12, 0.32); }
   deny() { this.beep(210, 0.12, 0.13, 0, 'square'); }
-  tracked() { for (let i = 0; i < 3; i++) this.beep(980, 0.05, 0.12, i * 0.09, 'square'); }
   click() { this.beep(720, 0.03, 0.06); }
 
   frame(w: World | null, flying: boolean) {
     const c = this.ctx; if (!c) return; const t = c.currentTime, e = this.engine, set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
     if (!w || !flying) { for (const g of [e.g, e.hum, e.roar, e.crackle, this.gun.g, this.tone.g, this.growl.g, this.hiss]) set(g.gain, 0, 0.1); this.firing = false; return; }
-    const p = w.player, b = p.burn, a = p.alive ? 1 : 0.2;
+    const p = w.player, b = p.burn;
+    // With one engine gone it is quieter. A single engine on its last legs coughs.
+    const rough = wear(p.hull / w.jet.hull, w.jet.engines).rough && Math.sin(t * 19) + Math.sin(t * 31.7) > 0.7, a = !p.alive ? 0.2 : rough ? 0.45 : p.out ? 0.68 : 1;
     const E = ENGINES[this.jet], lit = w.jet.afterburning ? b : 0, strain = Math.min(1, (p.g - 1) / 7);
     set(e.g.gain, E.hissVol * (1 + b * 0.75 + strain * 0.5) * a); set(e.f.frequency, E.hiss * (1 + b * 1.9) + Math.abs(p.vx) * 2); set(e.roar.gain, E.roarVol * (1 + b * 2.1) * a); set(e.rf.frequency, E.roar * (1 + b * 0.9));
     set(e.crackle.gain, E.crackle * lit * a, 0.12); set(e.hum.gain, E.whineVol * (1 + b * 0.35) * a);
@@ -155,11 +174,14 @@ export class Sound {
     // The sound of the burst rolls on for a moment after the trigger is let go.
     if (this.firing && !shooting) { this.burst(G.tone * 0.55, 60, 0.35 + G.tail, G.tail * 0.8, 'lowpass', 0.03); if (G.body > 0.5) this.burst(420, 50, 1.1, 0.22, 'lowpass', 0.2); } this.firing = shooting;
     const heat = p.alive && p.air.weapon.startsWith('aim9') && p.air.target >= 0 && p.air.lock > 0; set(this.growl.g.gain, heat ? 0.028 + 0.05 * p.air.lock : 0, 0.05); set(this.growl.o.frequency, 104 + 40 * p.air.lock + Math.sin(t * 31) * 5, 0.02);
-    // Warning receiver: slow tick when searched, fast chirp when tracked, warble when a missile is on the way.
-    if (w.threat === 3 && p.alive) { set(this.tone.o.frequency, (t * 7) % 1 > 0.5 ? 1050 : 760, 0.004); set(this.tone.g.gain, 0.05, 0.02); }
-    else {
-      set(this.tone.g.gain, 0, 0.02);
-      if (w.threat > 0 && p.alive && t > this.ping) { this.beep(w.threat === 2 ? 1180 : 560, w.threat === 2 ? 0.045 : 0.03, w.threat === 2 ? 0.075 : 0.035, 0, 'square'); this.ping = t + (w.threat === 2 ? 0.24 : 0.85); }
-    }
+    // Warning receiver, as in a real jet: short beeps while a radar searches, one steady tone once it has a lock, and very fast beeps when a missile is on the way.
+    // One sound for radar and one for missiles, however many there are.
+    const missile = p.alive && w.threat === 3;
+    // Held a moment, so a lock that comes and goes behind a hill doesn't stutter.
+    if (w.threat === 2) this.held = t + 0.35; const lock = p.alive && !missile && t < this.held;
+    set(this.tone.g.gain, lock ? 0.02 : 0, lock ? 0.015 : 0.006);
+    // Set out a little ahead, on the sound card's own clock: at this pace a late frame would be heard.
+    if (missile) { if (this.ping < t || this.ping > t + 0.15) this.ping = t; for (; this.ping < t + 0.06; this.ping += 0.085) this.beep(1250, 0.045, 0.075, this.ping - t, 'square'); }
+    else if (!lock && w.threat === 1 && p.alive && t > this.ping) { this.beep(940, 0.06, 0.035, 0, 'square'); this.ping = t + 0.42; }
   }
 }

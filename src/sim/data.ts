@@ -56,6 +56,8 @@ export interface JetDef {
   builtIn: ExtraId[]; builtInNote: string;
   loadouts: LoadDef[];
 }
+/** Pilot levels, from easy to hard. */
+export type Level = 'training' | 'combat' | 'veteran' | 'ace';
 /** Pods, tanks and engines: free to fit, except in the campaign, where they come out of the budget. */
 export type ExtraId = 'sniper' | 'ewpod' | 'legion' | 'decoy' | 'tanks' | 'sidekick' | 'engine';
 export interface ExtraDef {
@@ -79,7 +81,8 @@ export interface Spawn { kind: EnemyKind; x: number; s: number; alt?: number; gr
   /** Number in the mission file, and whether it was already destroyed on an earlier day of the campaign. */
   n?: number; wreck?: boolean }
 /** Attackers that set out at a given time, or as soon as the last wave is beaten. `from` is a compass bearing from the convoy. */
-export interface Wave { at: number; text: string; units: { kind: EnemyKind; n: number; from: number; dist: number }[] }
+export interface Wave { at: number; text: string; /** `more` of them are there because of the pilot level; arcade mode doesn't double those. */
+  units: { kind: EnemyKind; n: number; more?: number; from: number; dist: number }[] }
 /** Bombers met `s` along the route. They hold formation ahead of the jet and launch after `launch` seconds. */
 export interface Raid { s: number; text: string; launch: number; bombers: { kind: EnemyKind; x: number; ahead: number; alt: number }[]; /** Drones, on top of the bombers. */
   swarm?: number; fighters: { x: number; alt: number;
@@ -112,7 +115,7 @@ export interface MissionDef {
   guard?: (Spawn & { until: string })[];
   /** Tells versions of the same mission apart as the campaign changes it. */
   variant?: string;
-  /** At Ace: how much sooner crews react (below 1 is sooner), and fighters on top of what the jet attracts. */
+  /** At Veteran and Ace: how much sooner crews react (below 1 is sooner), and fighters on top of what the jet attracts. */
   quick?: number; moreFighters?: number;
   /** What a kill pays here. Below 1 where there is far more to shoot down than elsewhere, or nobody would replay the rest. */
   pay?: number;

@@ -56,9 +56,10 @@ data/*.json  ->  src/sim/  ->  src/render/  +  src/ui/  +  src/audio.ts, src/rad
 - **`src/sim/`** is plain TypeScript without graphics or browser features, so Node runs it directly. `World` in `world.ts` is one flight: `step(dt, input)` moves it on and fills `world.events`.
 - **`src/render/stage.ts`** reads the world and draws it. It never changes the world.
 - **`src/main.ts`** holds the loop, the save and the modes: briefing, loading, flying, paused, debrief. It passes `world.events` to the picture, sound, radio and display.
-- **`src/campaign.ts`**: `sortie()` gives the mission as it will be flown: `ace()` (`sim/ace.ts`) makes it harder, `orders()` fits it to the state of the war. `endDay()` closes a flight. `again()` is a mission already won, `rate()` what it pays now.
+- **`src/campaign.ts`**: `sortie()` gives the mission as it will be flown: `harder()` (`sim/ace.ts`) makes it tougher for Veteran and Ace, `orders()` fits it to the state of the war. `endDay()` closes a flight. `again()` is a mission already won, `rate()` what it pays now.
 - **`src/hangar.ts`**: the campaign's money. Ticking an extra costs nothing, `pay()` at takeoff does, and `handBack()` returns it. `priceK` in `data/jets.json` unlocks a jet; `costK` is only what losing one costs Uncle Sam.
-- **`src/sim/arcade.ts`**: `arcade()` fills a mission with more enemies, `arm()` and `toughen()` change the load and the jet. The rest of the game asks `mission.arcade`. Arcade flights never touch the budget or the campaign.
+- **`src/sim/engines.ts`**: `wear()` says what a damaged engine does: smoke, quit or sputter. `World` uses it for the jet's speed (`p.out`, `p.weak`), `Stage.engines()` for the smoke of every aircraft. `ENGINES` in `models/index.ts` has the places of the enemies' engines, and `glows()` in `models/kit.ts` draws all nozzles of an aircraft as one thing and can put one out.
+- **`src/sim/arcade.ts`**: `arcade()` fills a mission with more enemies, on top of `harder()`, `arm()` and `toughen()` change the load and the jet. The rest of the game asks `mission.arcade`. Arcade flights never touch the budget or the campaign.
 - **Loads:** `loadouts` in `data/jets.json` are sizes, each with up to three `mixes` (`air`, `even`, `ground`). `loaded(load, mix, mission)` in `sim/data.ts` gives the stores. It moves to another mix when the chosen one can't break the mission's hardened targets (`hardTargets`, `breaks`).
 - **`src/sim/deck.ts`**: the sizes and places on the carrier, shared by the rules and the model. `World.deck` runs a launch or a landing. `ON_PATH` is how far off the glide path still counts, `ball()` in `ui/hud.ts` draws the help.
 
@@ -114,14 +115,15 @@ A mission file gives `x` and `s`: along the route when `placed` is `route`, or p
 - The sea is drawn by `waterMaterial()`: three crossing trains of waves, with `calm` for the mountain valley. More foam quickly looks like a gale.
 - Clouds must never hide an enemy. Their strength is `cloud` in `looks.ts` times the factor in `Stage.drawClouds()`.
 - The grain of the night look is laid out in whole pixels. Any other size gives a woven pattern on screen.
-- Explosions have their own way out in `audio.ts` (`bang`). The compressor on everything else would flatten the crack.
+- Explosions have their own way out in `audio.ts` (`bang`). The compressor on everything else would flatten the crack. They are built from noises made in `shocks()`: a crack, a tearing blast, a long roll and falling bits. With mostly bass they sounded like bumps.
+- No sound when a weapon locks: it went off 300 times in an arcade flight. The radar warning is how the owner wants it: slow beeps while searched, a steady tone when locked, very fast beeps for a missile. One sound for each, however many there are, and the voice calls a missile once per attack. Explosions get softer the more of them overlap (`crowd` in `boom()`), so arcade doesn't become a wall of noise.
 - The Su-34's glass is painted on its cockpit hump (`panes`, `glaze()` in `bombers.ts`), not a separate canopy. A normal pace is a rate of about 1; faster was too fast.
 
 ## Testing
 
 ### Balance
 
-`npm run balance 10 0.25 all convoy` flies Convoy ten times with every jet and load at Training level. Use `1` instead of `0.25` for Combat. There are three pilots: `passenger` does nothing, `novice` is clumsy, `veteran` is good. It doesn't know Ace. After the level come the extras and the word `arcade`: `npm run balance 4 1 fa18e convoy none arcade`. A mix goes last, after `arcade` or `normal`: `... none normal air`. Every jet on every level takes a while, so run them side by side, one process per level and jet: six flights of two jets on all levels take about 20 seconds that way.
+`npm run balance 10 0.25 all convoy` flies Convoy ten times with every jet and load at Training level. Use `1` instead of `0.25` for Combat. There are three pilots: `passenger` does nothing, `novice` is clumsy, `veteran` is good. Name a level instead of the number (`training`, `combat`, `veteran`, `ace`) to get its extra enemies too. After the level come the extras and the word `arcade`: `npm run balance 4 1 fa18e convoy none arcade`. A mix goes last, after `arcade` or `normal`: `... none normal air`. Every jet on every level takes a while, so run them side by side, one process per level and jet: six flights of two jets on all levels take about 20 seconds that way.
 
 Expect this, from four to eight flights for each load, so a difference of 20 points can be chance:
 
@@ -129,8 +131,10 @@ Expect this, from four to eight flights for each load, so a difference of 20 poi
 - The veteran wins every flight on every level, at both levels of difficulty, with every mix.
 - At Training the novice wins 75 to 100%, and nearly always 100%.
 - At Combat the novice wins 50 to 100% on Convoy, 63 to 100% on Radar belt and 75 to 100% on Bomber intercept. Depot raid is 55 to 100%, except beast mode in the F-16V and F-35A (25 to 50%). B-52 escort is 67 to 100%, except beast mode (33 to 67%).
-- At Ace the veteran still wins every flight. The novice wins 50 to 100% on Radar belt and Bomber intercept, 0 to 75% on Convoy and B-52 escort, and almost never on Depot raid.
+- At Veteran the veteran still wins every flight, except now and then in the A-10C on Bomber intercept. The novice wins about 90% on Radar belt and Bomber intercept, 60% on Convoy and B-52 escort, and 45% on Depot raid.
+- At Ace the veteran wins nearly every flight. Beast mode loses one now and then on Depot raid, and in the A-10C on Bomber intercept. The F-14D's `fleet` load is too light for Convoy. The novice wins about 70% on Radar belt, 45% on Bomber intercept, 35% on Convoy, and rarely on B-52 escort and Depot raid.
 - On Bomber intercept `onCall` in the mission file sets when a tanker comes by itself; calling at any number of shells makes the level too easy.
+- In arcade mode the levels work the same way: at Ace the veteran wins everything but Convoy, and Bomber intercept in the A-10C (0 to 67%). `more` in a wave keeps arcade from doubling the extra tanks; doubled, nobody saved the convoy in the A-10C.
 - In arcade mode at Combat the veteran wins every flight of Depot raid, Radar belt, Bomber intercept and B-52 escort, and the novice about 33 to 100% (15 to 40% in the F-14D on Bomber intercept). On Convoy the veteran sometimes loses with beast loads, also without fighters: that is a flaw of the test pilot. Boats make Bomber intercept hard very quickly: with 96 instead of 33 the novice never won.
 
 ### In the browser
@@ -161,4 +165,4 @@ Speed was measured on the owner's Mac with WebGPU in a Chromium browser: 4 to 6 
 
 ## Next
 
-In no fixed order: a wingman you can send at a target, and bad weather. The new money rules, Ace, the drones, B-52 escort, the F-14D, the new landing help, the night look and the second graphics pass still need the owner's playtest.
+In no fixed order: a wingman you can send at a target, and bad weather. The new money rules, Veteran and Ace, engine damage, the explosion sounds, the drones, B-52 escort, the F-14D, the new landing help, the night look and the second graphics pass still need the owner's playtest.

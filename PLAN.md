@@ -70,7 +70,8 @@ Easy handling, realistic weapons and sensors. Single player, keyboard or gamepad
 12. **Money and unlocking, Ace, drones, B-52 escort, F-16V and F-14D, laser, night vision and clearer landings (done, needs playtesting).**
 13. **Second graphics pass (done):** a sea with real waves, whitecaps and breakers, torn clouds, ship wakes, water columns, more detail in grass, rock and desert, and airfields with taxiways, parked jets on concrete, hangars and a tower. It costs nothing measurable: 7 to 8 ms a frame before and after in Firefox. The freeze right after takeoff is gone too.
 14. **Better models (done):** all jets, enemy aircraft, bombers, vehicles and warships rebuilt, the aircraft from measured drawings. The jet you fly has the most detail, and its weapons hang on real pylons. It costs at most about 0.2 ms a frame.
-15. **Next, in no fixed order:** a wingman you can send at a target, and weather.
+15. **Damage you can see, tougher levels (done, needs playtesting):** engines that smoke and quit, new explosion sounds, Veteran and a harder Ace that also work in arcade mode, the camera a tenth further out, no more sound when a weapon locks, and radar warnings that beep like in a real jet. Heavy smoke from eight aircraft at once costs about 0.4 ms a frame.
+16. **Next, in no fixed order:** a wingman you can send at a target, and weather.
 
 ## Still to settle
 

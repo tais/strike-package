@@ -345,7 +345,7 @@ export class Hud {
       c.fillStyle = FAINT; c.fillRect(x + 11 * k, yy + 5 * k, W - 22 * k, 3 * k); c.fillStyle = col; c.fillRect(x + 11 * k, yy + 5 * k, (W - 22 * k) * clamp(v, 0, 1), 3 * k);
     };
     row(0, 'HULL', p.hull / w.jet.hull, `${Math.ceil((p.hull / w.jet.hull) * 100)}%`); row(1, 'FUEL', p.fuel / w.jet.fuel, `${Math.ceil((p.fuel / w.jet.fuel) * 100)}%`, 0.12, 0.28);
-    row(2, 'ENGINE', p.systems.engine, p.systems.engine > 0.95 ? 'OK' : `${Math.round(p.systems.engine * 100)}%`); row(3, 'RADAR', p.systems.radar, p.systems.radar > 0.95 ? 'OK' : `${Math.round(p.systems.radar * 100)}%`); row(4, 'CONTROLS', p.systems.controls, p.systems.controls > 0.95 ? 'OK' : `${Math.round(p.systems.controls * 100)}%`);
+    row(2, 'ENGINE', p.systems.engine, p.out ? `${p.weak ? 'LEFT' : 'RIGHT'} OUT` : p.systems.engine > 0.95 ? 'OK' : `${Math.round(p.systems.engine * 100)}%`); row(3, 'RADAR', p.systems.radar, p.systems.radar > 0.95 ? 'OK' : `${Math.round(p.systems.radar * 100)}%`); row(4, 'CONTROLS', p.systems.controls, p.systems.controls > 0.95 ? 'OK' : `${Math.round(p.systems.controls * 100)}%`);
     const agl = Math.round((p.y - p.ground) * 10); this.text('HEIGHT', x + 11 * k, y + 155 * k, 11, DIM); this.text(`${agl} ft`, x + W - 11 * k, y + 156 * k, 14, agl < 450 ? G : WHITE, 'right', true);
   }
 

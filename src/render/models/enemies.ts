@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { bend, both, box, canvasTexture, cyl, foil, framed, loft, merge, numbers, outward, painted, rod, slab, surface, tube, weather, type Section, type SurfaceDef, type UvFrame } from './kit.ts';
+import { bend, both, box, canvasTexture, cyl, foil, framed, glows, loft, merge, numbers, outward, painted, rod, slab, surface, tube, weather, type Section, type SurfaceDef, type UvFrame } from './kit.ts';
 
 type Mats = Record<string, THREE.Material>;
 const cache = new Map<string, any>();
@@ -11,7 +11,11 @@ export interface UnitModel {
   update?(t: number, aim: number): void;
   /** The part an explosion throws clear: a turret, an antenna. */
   top?: THREE.Object3D;
+  /** Stops one engine for good: no more glow, or a propeller that stands still. */
+  stop?(engine: number): void;
 }
+/** Glowing nozzles, with and without each engine. */
+export const GLOWS = new Map<string, THREE.BufferGeometry>();
 
 const mats = () => once('mats', (): Mats => {
   const paint = (base: string, blotches: string[], seed: number) => canvasTexture(512, 512, (c) => {
@@ -76,8 +80,6 @@ function flankerParts() {
     const skin = merge([outward(body), ...both(outward(nacelle, 1.25, -0.3)), ...both(hood), ...both(wing), ...both(stab), ...both(surface(ventral, SF)), ...both(outward(boom, 2.05, 0)), ...both(rail), probe, ...framed(lid, SF, [4.3], 0.12)], SC);
     const canopy = loft(lid, SF, 22);
     const noz = tube(0.62, 0.48, 1.15, 1.2, -0.08, 19.4, 22, true);
-    const glow = new THREE.CircleGeometry(0.46, 18); glow.translate(1.2, -0.08, 19.6 - SC);
-    const glow2 = glow.clone(); glow2.translate(-2.4, 0, 0);
     const tex = canvasTexture(1024, 1024, (c) => {
       c.fillStyle = '#7f929e'; c.fillRect(0, 0, 1024, 1024);
       const poly = (col: string, p: number[]) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i] * 1024, p[i + 1] * 1024); c.fill(); };
@@ -97,21 +99,22 @@ function flankerParts() {
     });
     const mat = new THREE.MeshStandardNodeMaterial({ map: tex, roughness: 0.55, metalness: 0.25 });
     return {
-      no: numbers(outward(body), SC, ['07', '24', '51', '68'], '#c22a22', 6.2, 0.38, 0.36, 0.3), skin, fins: merge(both(finG), SC), canopy: merge([outward(canopy, 0, 0.6)], SC), noz: merge(both(noz), SC), duct: merge(both(duct), SC), glow: merge([glow, glow2]), mat,
+      no: numbers(outward(body), SC, ['07', '24', '51', '68'], '#c22a22', 6.2, 0.38, 0.36, 0.3), skin, fins: merge(both(finG), SC), canopy: merge([outward(canopy, 0, 0.6)], SC), noz: merge(both(noz), SC), duct: merge(both(duct), SC), mat,
       finMat: new THREE.MeshStandardNodeMaterial({ color: 0x66798a, roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide }),
     };
   });
 }
 export const FLANKER_NOZZLES: [number, number, number][] = [[-1.2, -0.08, 19.9 - SC], [1.2, -0.08, 19.9 - SC]];
+/** Where the exhaust of the Mi-24 comes out, on both sides under the rotor. */
+export const HIND_EXHAUSTS: [number, number, number][] = [[-0.62, 1.24, 1.3], [0.62, 1.24, 1.3]];
 export const FLANKER_TIP: [number, number, number] = [7.3, 0.05, 16.9 - SC];
 
 export function makeFlanker(parked = false): UnitModel {
   const p = flankerParts(), m = mats();
   const parts: [THREE.BufferGeometry, THREE.Material, boolean?][] = [[p.skin, p.mat], p.no(), [p.fins, p.finMat], [p.canopy, m.glass], [p.noz, m.nozzle], [p.duct, m.dark]];
-  if (!parked) parts.push([p.glow, m.glow, false]);
   const root = assemble(parts);
-  if (parked) root.children.forEach((c) => c.position.set(0, 1.9, 0));
-  return { root };
+  if (parked) { root.children.forEach((c) => c.position.set(0, 1.9, 0)); return { root }; }
+  const g = glows(GLOWS, 'flanker', FLANKER_NOZZLES, 0.46, 0.3, m.glow); root.add(g.mesh); return { root, stop: g.stop };
 }
 
 // ------------------------------------------------------------------ Mi-24: 17.5 m fuselage, 17.3 m rotor

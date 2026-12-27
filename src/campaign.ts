@@ -1,5 +1,5 @@
-import { JETS, MISSIONS, type JetId, type MissionDef, type Spawn } from './sim/data.ts';
-import { ace } from './sim/ace.ts';
+import { JETS, MISSIONS, type JetId, type Level, type MissionDef, type Spawn } from './sim/data.ts';
+import { harder } from './sim/ace.ts';
 import type { World } from './sim/world.ts';
 
 /**
@@ -18,10 +18,10 @@ export const BASIC: JetId = 'f16v', START_K = 5000;
 const EACH = 2, FIRST = 3;
 export const newWar = (): War => ({ day: 1, jets: Object.fromEntries(Object.keys(JETS).map((id) => [id, id === BASIC ? FIRST : EACH])) as War['jets'], done: [], dead: {} });
 
-export type Level = 'training' | 'combat' | 'ace';
-export const ORDER: Level[] = ['training', 'combat', 'ace'];
+export type { Level };
+export const ORDER: Level[] = ['training', 'combat', 'veteran', 'ace'];
 /** How hard hits land, and how well the campaign pays. */
-export const LEVELS: Record<Level, { name: string; damage: number; pay: number }> = { training: { name: 'Training', damage: 0.25, pay: 1 }, combat: { name: 'Combat', damage: 1, pay: 1.5 }, ace: { name: 'Ace', damage: 1, pay: 2 } };
+export const LEVELS: Record<Level, { name: string; damage: number; pay: number }> = { training: { name: 'Training', damage: 0.25, pay: 1 }, combat: { name: 'Combat', damage: 1, pay: 1.5 }, veteran: { name: 'Veteran', damage: 1, pay: 2 }, ace: { name: 'Ace', damage: 1.25, pay: 2.5 } };
 /** Won before: flying it again is for money only. */
 export const again = (war: War, id: string) => war.done.includes(id);
 /** Already won at this level or a harder one. */
@@ -40,7 +40,7 @@ const has = again;
 
 /** The mission as it will be flown, at this level and on this day of the war, if there is one. */
 export function sortie(m: MissionDef, war: War | null, level: Level): MissionDef {
-  const live = war && !again(war, m.id), n = level === 'ace' ? ace(m, !!live) : m; return live ? orders(n, war) : n;
+  const live = war && !again(war, m.id), n = harder(m, level, !!live); return live ? orders(n, war) : n;
 }
 /** The mission as it stands today: what is already wrecked, who is missing, and who has been added. */
 export function orders(m: MissionDef, war: War): MissionDef {
