@@ -90,6 +90,8 @@ A mission file gives `x` and `s`: along the route when `placed` is `route`, or p
 
 ## Adding things
 
+A new jet or level also changes the counts in `README.md`, at the top of this file, and twice in `index.html`: that text is what a link preview shows.
+
 **Enemy:** numbers in `data/enemies.json`, a model in `src/render/models/` and a line in `FACTORY` (`models/index.ts`). Aircraft also go in `AIR_KINDS` (`sim/data.ts`), and anything that needs level ground goes in `PADS` (`sim/map.ts`). Behaviour goes in `sim/world.ts`. For aircraft `tail`, `jam` and `flares` in the JSON switch on a tail gun, radar jamming and random decoys. A fighter with `"close": true` in a raid stays beside the biggest bomber.
 
 **Models:** measure, don't guess. Every aircraft was once drawn from memory, and they all came out looking like an F-22: wings and fins too far forward, fins too big, no frames in the glass. Now each is measured from a three-view drawing (Wikimedia Commons has one of nearly every type). Check a new shape from above, from the side and from the front beside its drawing. In `models/kit.ts`:
