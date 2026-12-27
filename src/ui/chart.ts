@@ -27,7 +27,7 @@ export class RouteChart {
     // The bearing that points right on the paper.
     const loop = m.placed === 'map', right = t.kind === 'valley' ? (t.heading * Math.PI) / 180 : m.route.laps ? 0 : loop ? (-24 * Math.PI) / 180 : Math.atan2(b.x - a.x, -(b.z - a.z)), turn = right - Math.PI / 2;
     this.c = Math.cos(turn); this.q = Math.sin(turn); this.k = 1; this.ox = this.oy = 0;
-    const edge = m.route.laps ? 210 : loop ? 420 : 600; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    const edge = m.route.laps ? 110 : loop ? 420 : 600; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let s = 0; s <= end; s += 60) { const p = route.at(s), x = this.X(p.x, p.z), y = this.Y(p.x, p.z); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y - edge); y1 = Math.max(y1, y + edge); }
     if (loop) { x0 -= edge; x1 += edge; }
     this.k = Math.min(W / (x1 - x0), H / (y1 - y0)); this.ox = W / 2 - (this.k * (x0 + x1)) / 2; this.oy = H / 2 - (this.k * (y0 + y1)) / 2;
@@ -112,11 +112,11 @@ export class RouteChart {
     const raid = m.kind === 'strike' || m.kind === 'escort' || m.kind === 'ships';
     if (raid) for (const [x, y] of spots) { c.beginPath(); c.moveTo(x, y - 19); c.lineTo(x + 18, y + 13); c.lineTo(x - 18, y + 13); c.closePath(); c.strokeStyle = INK; c.lineWidth = 10; c.stroke(); c.strokeStyle = MARK; c.lineWidth = 5; c.stroke(); }
     else { c.fillStyle = m.kind === 'intercept' ? '#1d5fa8' : '#2f6b45'; c.strokeStyle = '#f0ead6'; c.lineWidth = 5; c.beginPath(); c.arc(tx, ty, 14, 0, 7); c.stroke(); c.fill(); }
-    for (const l of m.labels) { const p = place(l.x, l.s); if (m.kind === 'ships') lab(l.text, X(p.x, p.z), Y(p.x, p.z) + (l.s < m.center!.s ? 46 : -30), MARK); else if (l.target) lab(l.text, tx, ty - 32, raid ? MARK : m.kind === 'intercept' ? '#a9cdf0' : '#a3dab6'); else lab(l.text, X(p.x, p.z), Y(p.x, p.z), '#ecd0a4'); }
+    for (const l of m.labels) { const p = place(l.x, l.s); if (m.kind === 'ships') { const d = Math.sign(l.s - m.center!.s); lab(l.text, X(p.x, p.z) + d * 28, Y(p.x, p.z) + (d ? 10 : -30), MARK, d > 0 ? 'left' : d < 0 ? 'right' : 'center'); } else if (l.target) lab(l.text, tx, ty - 32, raid ? MARK : m.kind === 'intercept' ? '#a9cdf0' : '#a3dab6'); else lab(l.text, X(p.x, p.z), Y(p.x, p.z), '#ecd0a4'); }
     const s0 = route.at(0), s1 = route.at(m.length); lab('Start', X(s0.x, s0.z) + 10, Y(s0.x, s0.z) - 16, PALE, 'left'); if (!m.route.loop && !m.route.laps && raid) lab('Exit', X(s1.x, s1.z) - 10, Y(s1.x, s1.z) - 16, PALE, 'right');
     // North.
     const nx = W - 82, ny = 76, dx = -this.q, dy = -this.c; arrow(nx - dx * 26, ny - dy * 26, nx + dx * 26, ny + dy * 26, PALE, 4); lab('N', nx + dx * 40, ny + dy * 40 + 9, PALE);
     const rings = `With ${load.name.toLowerCase()}, enemy radar rings are ${load.signature > 0.1 ? 'large' : 'small, with gaps between them'}.`;
-    this.el.setAttribute('aria-label', `Map of ${m.name}. ${m.kind === 'intercept' ? `${m.briefing} Red arrows show the seven raids.` : m.kind === 'ships' ? `${m.briefing} The route circles around the outside of their fleet first, then closer in, and ends in a figure of eight over the carrier.` : raid ? `${m.briefing}${m.attacks ? ' Red arrows show where fighters come for them.' : ''} ${rings}` : 'The route flies a figure of eight over the convoy, and red arrows show where the enemy comes from.'} ${tankerSpots(m, load).length} tanker drones on the way.`);
+    this.el.setAttribute('aria-label', `Map of ${m.name}. ${m.kind === 'intercept' ? `${m.briefing} Red arrows show the seven raids.` : m.kind === 'ships' ? `${m.briefing} The route is a series of attack runs, each straight over one ship, with wide turns in between.` : raid ? `${m.briefing}${m.attacks ? ' Red arrows show where fighters come for them.' : ''} ${rings}` : 'The route flies a figure of eight over the convoy, and red arrows show where the enemy comes from.'} ${tankerSpots(m, load).length} tanker drones on the way.`);
   }
 }

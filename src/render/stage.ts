@@ -7,7 +7,7 @@ import { WEAPONS } from '../sim/data.ts';
 import type { Bomb, Entity, Missile, SimEvent, World } from '../sim/world.ts';
 import { clamp, damp, smooth } from '../sim/math.ts';
 import { CAT, DECK_Y, landing, onShip } from '../sim/deck.ts';
-import { wear } from '../sim/engines.ts';
+import { reheat, wear } from '../sim/engines.ts';
 import { makeSky } from './env.ts';
 import { lampsReady, setLamp, setSky, useSun } from './light.ts';
 import { Landscape } from './landscape.ts';
@@ -23,7 +23,9 @@ import { Debris } from './debris.ts';
 
 const T = TSLns as any;
 const SHARP = 'strike-package-sharpness';
-const TILT = (51 * Math.PI) / 180, DIST = 336;
+/** Metres the jet hangs to the inside of the picture, for every radian a second of turning. */
+const HANG = 75;
+const TILT = (51 * Math.PI) / 180, DIST = 368;
 /** Half the width of the square that has shadows, and two directions across it. */
 const SHADE = 470, RIGHT = new THREE.Vector3(), UP = new THREE.Vector3();
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion();
@@ -48,7 +50,7 @@ export class Stage {
   private sun = new THREE.DirectionalLight(0xffe9cb, 3.5);
   /** Holds everything that moves, in the jet's own axes. It turns over the map as the route bends. */
   private rig = new THREE.Group();
-  private fog = { near: T.uniform(470), far: T.uniform(1360), color: T.uniform(new THREE.Color(0xb7c0c2)) };
+  private fog = { near: T.uniform(505), far: T.uniform(1395), color: T.uniform(new THREE.Color(0xb7c0c2)) };
   private decoys: THREE.Object3D[] = []; private lean = 0;
   private jet: PlayerJet | null = null;
   private land: Landscape | null = null;
@@ -246,7 +248,7 @@ export class Stage {
     const wide = clamp(1.55 / this.camera.aspect, 1, 1.75);
     this.camX = damp(this.camX, p.x * 0.8, 0.22, dt);
     this.camY = damp(this.camY, p.y * 0.72 + 17, 0.4, dt);
-    this.boost = damp(this.boost, p.burn, 0.5, dt);
+    const heat = Math.max(p.burn, p.rush * 0.7); this.boost = damp(this.boost, heat, 0.5, dt);
     this.shake = Math.max(0, this.shake - dt * 2.4);
     // Closer in while there is a deck to look at.
     const deck = w.deck?.state, aboard = deck === 'hold' || deck === 'stroke' || deck === 'trap'; this.near = damp(this.near, aboard ? 1 : deck === 'approach' ? clamp(1.25 - w.deck!.run / 700, 0, 1) : 0, aboard ? 0.7 : 1.1, dt);
@@ -254,14 +256,16 @@ export class Stage {
     const cz = -(w.anchor + 42), f = w.frame; this.place();
     // Out of the jet's axes and onto the map, leaning a little into a bend.
     const put = (v: THREE.Vector3, x: number, y: number, z: number) => v.set(f.mapX(x, z), y, f.mapZ(x, z));
-    this.lean = damp(this.lean, clamp(w.turning * 0.42, -0.1, 0.1), 0.7, dt);
-    // The view starts and stops turning gently: at the edge of a bend it trails the jet by a degree or two and then catches up.
-    if (!paused) { this.ease = damp(this.ease, w.turning, 0.5, dt); this.swing = damp(this.swing + (this.ease - w.turning) * dt, 0, 1.1, dt); }
+    this.lean = damp(this.lean, clamp(w.turning * 0.16, -0.035, 0.035), 0.7, dt);
+    // It stays behind the jet, and only smooths over the moment a bend begins.
+    if (!paused) { this.ease = damp(this.ease, w.turning, 0.22, dt); this.swing = damp(this.swing + (this.ease - w.turning) * dt, 0, 0.6, dt); }
+    // In a tight turn the jet hangs a little to the inside of the picture.
+    const hang = this.ease * HANG;
     const back = Math.cos(TILT) * D;
-    put(this.camera.position, this.camX - Math.sin(this.swing) * back + rnd(-sh, sh), this.camY + Math.sin(TILT) * D + rnd(-sh, sh), cz + Math.cos(this.swing) * back);
-    this.camera.lookAt(put(V, this.camX + rnd(-sh, sh) * 0.3, this.camY, cz)); this.camera.rotateZ(-this.lean);
+    put(this.camera.position, this.camX - hang - Math.sin(this.swing) * back + rnd(-sh, sh), this.camY + Math.sin(TILT) * D + rnd(-sh, sh), cz + Math.cos(this.swing) * back);
+    this.camera.lookAt(put(V, this.camX - hang + rnd(-sh, sh) * 0.3, this.camY, cz)); this.camera.rotateZ(-this.lean);
     this.camera.updateMatrixWorld();
-    this.fog.near.value = 470 + (D - DIST) * 1.1; this.fog.far.value = 1360 + (D - DIST) * 1.1;
+    this.fog.near.value = 505 + (D - DIST) * 1.1; this.fog.far.value = 1395 + (D - DIST) * 1.1;
     // The square of shadows moves in whole dots, as the sun sees it. Otherwise every edge would crawl.
     const S = this.look.sun, dot = (2 * SHADE) / this.sun.shadow.mapSize.x, at = put(this.sun.target.position, this.camX, 20, cz - 72);
     const right = RIGHT.set(0, 1, 0).cross(S).normalize(), up = UP.crossVectors(S, right), r = at.dot(right), u = at.dot(up);
@@ -297,7 +301,7 @@ export class Stage {
     j.root.rotation.set(p.pitch, -p.yaw, -p.roll, 'YXZ');
     // An engine that gave out stays cold, and a single one on its last legs sputters.
     const W = wear(p.hull / w.jet.hull, j.nozzles.length), lost = p.out ? p.weak : -1, cough = W.rough && Math.sin(t * 19) + Math.sin(t * 31.7) > 0.7 ? 0.3 : 1;
-    j.setOut(lost); j.setBay(p.bay); j.setBurner(p.burn * cough, t); j.setGear(p.gear, p.hook); this.sweep = damp(this.sweep, p.gear > 0.05 ? 0 : 0.12 + 0.88 * p.burn, 0.45, dt); j.setSweep(this.sweep); if (w.deck) this.drawDeck(w.deck, dt);
+    j.setOut(lost); j.setBay(p.bay); const heat = Math.max(p.burn, p.rush * 0.7); j.setBurner(heat * cough, t); j.setGear(p.gear, p.hook); this.sweep = damp(this.sweep, p.gear > 0.05 ? 0 : 0.12 + 0.88 * p.burn, 0.45, dt); j.setSweep(this.sweep); if (w.deck) this.drawDeck(w.deck, dt);
     const seen: Record<string, number> = {};
     for (const h of j.hung) { const n = (seen[h.kind] = (seen[h.kind] ?? 0) + 1); h.mesh.visible = n <= w.externalLeft(h.kind); }
     this.flame.intensity = 0; this.air.hot.value = 0;
@@ -319,9 +323,9 @@ export class Stage {
     const all = j.nozzles.map((n) => ({ at: new THREE.Vector3(...n.at).applyMatrix4(j.root.matrix), r: n.r / 0.5 })), nozzles = all.filter((_, i) => i !== lost), noz = nozzles[0].at;
     // Where the hot air trails, on the screen.
     { const L = 30 + 26 * p.burn, g = w.frame, put = (x: number, y: number, z: number) => V.set(g.mapX(x, z), y, g.mapZ(x, z)).project(this.camera); let v = put(noz.x * 0.5 + nozzles[nozzles.length - 1].at.x * 0.5, noz.y, noz.z + 2); this.air.a.value.set(v.x * 0.5 + 0.5, 0.5 - v.y * 0.5); v = put(noz.x + back.x * L, noz.y + back.y * L, noz.z + back.z * L); this.air.b.value.set(v.x * 0.5 + 0.5, 0.5 - v.y * 0.5); this.air.hot.value = 0.55 + 0.75 * p.burn; }
-    const f = w.jet.afterburning ? p.burn * cough : 0;
+    const n = all.length, share = reheat(p.hull / w.jet.hull, n), f = w.jet.afterburning && share ? heat * cough : 0, burning = share < 1 && n > 1 ? all.filter((_, i) => i !== p.weak) : nozzles;
     if (f > 0.04) { this.flame.position.set(noz.x + back.x * 12, noz.y + back.y * 12, noz.z + back.z * 12); this.flame.intensity = f * 900 * (0.9 + Math.random() * 0.2) * (0.35 + 0.65 * this.look.dark); P.lamp(noz.x, noz.y, noz.z + 10, 60, 0.5 * f, 0.3 * f, 0.16 * f); }
-    if (f > 0.04) for (const { at: q0, r } of nozzles) {
+    if (f > 0.04) for (const { at: q0, r } of burning) {
       const L = 27 * f * (w.extras.includes('engine') ? 1.2 : 1) * (0.88 + Math.random() * 0.24) * (nozzles.length > 1 ? 0.92 : 1);
       P.streak(q0.x, q0.y, q0.z, q0.x + back.x * L, q0.y + back.y * L, q0.z + back.z * L, 1.7 * f * r, 2.6, 1.0, 0.42, 0.85);
       P.streak(q0.x, q0.y, q0.z, q0.x + back.x * L * 0.55, q0.y + back.y * L * 0.55, q0.z + back.z * L * 0.55, 0.95 * f * r, 3.6, 2.6, 2.4, 1);

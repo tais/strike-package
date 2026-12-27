@@ -143,9 +143,9 @@ function hint(w: World) {
     if (w.entities.some((e) => e.kind === 'asm' && !e.dead)) return `Missile away: shoot it down with ${k.air} before it gets clear`;
     if (!w.jet.afterburning && w.bombers().n && t < 60) return 'They are faster than you: hold full throttle to keep up';
   } else if (w.mission.kind === 'ships') {
-    if (t >= 5 && t < 10) return 'You circle around the outer ships first. Sink both destroyers to move in closer';
+    if (t >= 5 && t < 10) return 'Every run goes straight over a ship. Sink both destroyers to move in closer';
     if (t >= 10 && t < 15) return `${k.ground} drops on the ship in the box. ${k.next} picks another one`;
-    if (t >= 15 && t < 20) return 'Every hit knocks out guns and launchers. Miss one and you go around again';
+    if (t >= 15 && t < 20) return 'Every hit knocks out guns and launchers. Still afloat? You come around for another run';
     if (w.entities.some((e) => e.kind === 'asm' && !e.dead)) return `Missile on its way to our fleet: shoot it down with ${k.air}`;
   } else if (w.mission.kind === 'escort') {
     if (t >= 5 && t < 9) return 'Fly with the B-52s and shoot down whatever gets behind them';

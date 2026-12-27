@@ -7,16 +7,16 @@
   "placed": "map",
   "suits": "Made for the A-10C. Bring weapons for vehicles.",
   "mix": "ground",
-  "length": 12765.709091,
+  "length": 12803.385551,
   "seed": 23,
   "bonusK": 2500,
   "briefing": "Five friendly vehicles are stuck at a blown bridge in the Tamur valley, and enemy armour is closing in from every side. Circle overhead and hold it off until they can move.",
   "route": {
     "turns": [
       {"s": 3947.622064, "angle": -228, "r": 600},
-      {"s": 9030.476610, "angle": 228, "r": 600}
+      {"s": 9049.314840, "angle": 228, "r": 600}
     ],
-    "loop": {"from": 2600, "to": 12765.709091}
+    "loop": {"from": 2600, "to": 12803.385551}
   },
   "terrain": {
     "kind": "valley",

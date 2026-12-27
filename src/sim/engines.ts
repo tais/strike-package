@@ -3,6 +3,12 @@ export interface Wear { first: number; second: number; /** The first one has sto
 const FINE: Wear = { first: 0, second: 0, out: false, rough: false };
 
 /**
+ * How many of the afterburners still light, as a share. An engine loses its own once it is below half its health: with two of them
+ * the first goes under 75% of the hull and the other under 25%, and an only engine loses it under 50%.
+ */
+export function reheat(left: number, n: number) { return n < 2 ? (left < 0.5 ? 0 : 1) : left < 0.25 ? 0 : left < 0.75 ? 0.5 : 1; }
+
+/**
  * `left` is the share of the hull that is left, `n` the number of engines.
  * With two or more, one smokes under 75% and stops under 50%, and one on the other side smokes too under 25%.
  * An only engine keeps running, or there would be nothing left to fly. It smokes worse at every step.

@@ -3,7 +3,7 @@ import { CORRIDOR, LocalGround } from './terrain.ts';
 import { Frame, Rounds } from './route.ts';
 import { missionMap, type MissionMap } from './map.ts';
 import { CHAIN, points, times, toughen } from './arcade.ts';
-import { wear } from './engines.ts';
+import { reheat, wear } from './engines.ts';
 import { HULLS, SINKING, aboard, alongside, rampY, roofOf, type Mount } from './fleet.ts';
 import { CAT, DECK_Y, NOSE, ON_PATH, WHEELS, glide, onShip, wireFor, type Deck } from './deck.ts';
 import {
@@ -128,7 +128,7 @@ export interface Player extends V3 {
   hull: number; systems: { engine: number; radar: number; controls: number };
   /** The engine that gives out first, 0 for the right one and 1 for the left, and whether it has. */
   weak: number; out: boolean;
-  fuel: number; counters: number; counterCool: number; rounds: number; spin: number; gunCarry: number;
+  fuel: number; counters: number; counterCool: number; rounds: number; /** 0 to 1: sweeping around at speed, between two runs. */ rush: number; spin: number; gunCarry: number;
   /** Rounds fired in the current burst, and the pause left before the next. */
   burst: number; burstRest: number;
   stores: Record<string, number>; bay: number; bayHold: number; pending: { key: Key; weapon: string; target: number; t: number }[]; fireCool: Record<Key, number>;
@@ -172,6 +172,12 @@ const REPAIR = 0.5;
 export const MIN_AGL = 22, MAX_AGL = 150;
 /** Height above a flak gun at which it can no longer reach you. */
 export const GUN_CEILING = 92;
+/** The circle a fleet under attack steams in: radius, where it begins, and radians a second. */
+const STEAM: [number, number, number] = [90, -0.6, 0.052];
+/** How far the guns, the flak and the missiles of a ship reach. A run at one is short, and out of it the jet is safe. */
+const REACH = { gun: 220, flak: 430, sam: 520 };
+/** How fast the jet may swing around in a turn, in radians a second. */
+const SWEEP = 0.22;
 /** Drone speed as a share of the jet's own cruise. */
 const DRONE = 0.66;
 /** Bombs in each B-52, and the metres between two craters. */
@@ -235,10 +241,10 @@ export class World {
   private old = new Frame();
   /** Hardened targets still standing. */
   private hard = 0;
-  private tankerQueue: { x: number; s: number; y: number; /** In stages: so far from the start of which half lap. */ half?: number; off?: number }[];
+  private tankerQueue: { x: number; s: number; y: number; /** In stages: so far from the start of which attack run. */ run?: number; off?: number }[];
   private nextCall = 0;
-  /** The route of an attack in stages, which this flight draws as it goes, and the last half lap that was looked at. */
-  rounds: Rounds | null = null; private halfWay = 0;
+  /** The route of an attack in stages, which this flight draws as it goes, and the last attack run that was announced. */
+  rounds: Rounds | null = null; private runAt = 0;
   private groupCool = new Map<string, number>();
   private said = new Set<string>();
 
@@ -259,14 +265,15 @@ export class World {
     const circling = mission.kind === 'defend' || mission.kind === 'ships';
     this.queue = !circling ? [...mission.spawns.filter((q) => !ENEMIES[q.kind].friend), ...(mission.kind === 'strike' ? extra : [])].sort((a, b) => a.s - b.s) : [];
     if (mission.kind !== 'strike') this.interceptors = extra;
-    this.tankerQueue = tankerSpots(mission, loadout); if (this.rounds) { const R = missionMap(mission).route as Rounds; this.tankerQueue = this.tankerQueue.map((q) => { const half = R.half(q.s + 600); return { ...q, half, off: q.s - R.halves[half].s }; }); } this.hard = hardTargets(mission);
+    this.tankerQueue = tankerSpots(mission, loadout); if (this.rounds) { const R = missionMap(mission).route as Rounds; this.tankerQueue = this.tankerQueue.map((q) => { const run = R.run(q.s + 600); return { ...q, run, off: q.s - R.runs[run].s }; }); this.rounds.pace = jet.cruise; }
+    if (mission.arcade && mission.kind === 'ships') this.heavy = (Object.entries(loadout.stores).reduce((a, [k, n]) => a + (WEAPONS[k].kind === 'aam' ? 0 : n * WEAPONS[k].damage!), 0) / 7000) ** 0.85; this.hard = hardTargets(mission);
     this.scroll = jet.cruise;
     this.externalTotal = Object.entries(loadout.stores).reduce((a, [k, n]) => a + n - (loadout.internal[k] ?? 0), 0);
     const aim = (): Aim => ({ weapon: '', target: -1, lock: 0, inRange: false, range: 0, picked: false, others: 0 });
     this.player = {
       x: 0, y: 70, z: 0, vx: 0, vy: 0, vz: -jet.cruise, fwd: 0, agl: 70, ground: 0,
       roll: 0, pitch: 0, yaw: 0, hull: jet.hull, systems: { engine: 1, radar: 1, controls: 1 }, weak: seed & 1, out: false,
-      fuel: jet.fuel, counters: jet.countermeasures, counterCool: 0, rounds: jet.gunRounds, spin: 0, gunCarry: 0, burst: 0, burstRest: 0,
+      fuel: jet.fuel, counters: jet.countermeasures, counterCool: 0, rounds: jet.gunRounds, rush: 0, spin: 0, gunCarry: 0, burst: 0, burstRest: 0,
       stores: { ...loadout.stores }, bay: 0, bayHold: 0, pending: [], fireCool: { air: 0, ground: 0 }, air: aim(), surface: aim(), stick: 0, breakFor: 0,
       burner: false, burn: 0, sigma: loadout.signature, alive: true, g: 1, decoys: fx.decoys, gear: 0, hook: false,
     };
@@ -504,7 +511,7 @@ export class World {
     else if (def.friend) e.heading = (this.rng() - 0.5) * 0.3 - 0.05;
     e.heading += turned;
     const hull = HULLS[sp.kind];
-    if (hull) { e.stage = sp.stage; e.hp *= this.tough; e.ship = { home: [this.frame.mapX(e.x, e.z), this.frame.mapZ(e.x, e.z)], mounts: hull.mounts.map((m) => ({ ...m, cool: 1 + this.rng() * 3, left: 0, t: 0, out: false })), fires: [], hit: [0, hull.length / 2], launch: this.launchIn(sp.kind), hatch: 0, air: 6, line: 0 }; }
+    if (hull) { e.stage = sp.stage; e.ship = { home: [this.frame.mapX(e.x, e.z), this.frame.mapZ(e.x, e.z)], mounts: hull.mounts.map((m) => ({ ...m, cool: 1 + this.rng() * 3, left: 0, t: 0, out: false })), fires: [], hit: [0, hull.length / 2], launch: this.launchIn(sp.kind), hatch: 0, air: 6, line: 0 }; e.hp = this.full(e); }
     if (sp.n !== undefined && !air && !sp.moving) e.n = sp.n;
     if (sp.wreck) { e.dead = true; e.hp = 0; e.deadFor = 1e6; }
     this.entities.push(e);
@@ -587,18 +594,22 @@ export class World {
     const sluggish = 1 + (1 - p.systems.controls) * 1.3 + this.loadoutDrag();
     const agility = (1 - 0.35 * (1 - p.systems.engine)) / (1 + this.loadoutDrag() * 0.6);
 
-    // Throttle.
-    p.burner = p.alive && inp.burner && p.fuel > 0 && p.systems.engine > 0.45;
+    // Throttle. An engine that is badly hurt has no afterburner left, and one alone gives far less push than two.
+    const left = p.hull / j.hull, lit = j.afterburning ? reheat(left, j.engines) : 1, push = lit === 1 ? 1 : 0.4;
+    p.burner = p.alive && inp.burner && p.fuel > 0 && lit > 0;
     p.burn = damp(p.burn, p.burner ? 1 : 0, 0.18, dt);
-    if (this.phase === 'flying') p.fuel = Math.max(0, p.fuel - dt * (p.burner ? j.burnAfterburner : j.burnCruise));
+    if (this.phase === 'flying') p.fuel = Math.max(0, p.fuel - dt * (p.burner ? lerp(j.burnCruise, j.burnAfterburner, lit) : j.burnCruise));
     const cruise = j.cruise * (0.8 + 0.2 * p.systems.engine);
-    this.scroll = damp(this.scroll, p.alive ? (p.burner ? j.afterburner : cruise) : cruise * 0.6, 0.7, dt);
+    // With the target behind it, a jet that circles sweeps around in one wide, fast turn.
+    const M = this.map.route, k = Math.max(Math.abs(M.bend(this.anchor)), Math.abs(M.bend(this.anchor + this.scroll))); p.rush = damp(p.rush, p.alive && this.phase === 'flying' && !this.deck && M.fast(this.anchor) ? 1 : 0, 0.5, dt);
+    const boost = Math.max(p.burner ? push : 0, p.rush * push), top = k ? Math.max(cruise, SWEEP / k) : 1e9;
+    this.scroll = damp(this.scroll, p.alive ? Math.min(lerp(cruise, j.afterburner, boost), p.burner ? 1e9 : top) : cruise * 0.6, 0.7, dt);
     this.anchor += this.scroll * dt;
     this.turnFrame(dt);
 
     // Stick.
     const wantX = clamp(inp.x, -1, 1) * j.lateral * agility;
-    const wantF = clamp((p.burn * BURNER_LEAD - p.fwd) * 1.1, -j.forward, j.forward);
+    const wantF = clamp((p.burn * push * BURNER_LEAD - p.fwd) * 1.1, -j.forward, j.forward);
     // Throwing the stick over, from level or from the other side, is a break turn.
     const stick = Math.abs(inp.x) > 0.55 ? Math.sign(inp.x) : 0;
     p.breakFor = stick && stick !== p.stick ? 0.3 : Math.max(0, p.breakFor - dt);
@@ -643,10 +654,11 @@ export class World {
     if (p.alive) {
       // The jet leans into a bend a moment before it starts, and less so when the stick already has it banked that way.
       this.bank = damp(this.bank, this.map.route.bend(this.anchor + this.scroll * 0.5) * this.scroll, 0.4, dt);
-      const stickBank = clamp(p.vx / j.lateral * 0.62 + lat / 640, -1.25, 1.25), bend = clamp(this.bank * 4, -0.7, 0.7), room = stickBank * bend > 0 ? 1 - 0.75 * Math.min(1, Math.abs(stickBank) / 0.9) : 1;
+      const stickBank = clamp(p.vx / j.lateral * 0.62 + lat / 640, -1.25, 1.25), bend = clamp(this.bank * 5.8, -0.95, 0.95), room = stickBank * bend > 0 ? 1 - 0.75 * Math.min(1, Math.abs(stickBank) / 0.9) : 1;
       // Nothing snaps over faster than the real thing: about 320 degrees a second for the F-16, 200 for the A-10.
       const over = (j.lateral * j.cruise / 2000) * dt; p.roll += clamp(damp(p.roll, stickBank + bend * room, 0.09, dt) - p.roll, -over, over);
-      p.yaw = damp(p.yaw, Math.atan2(p.vx, this.scroll + vf) * 0.42, 0.12, dt);
+      // In a bend the nose leads a little into the turn.
+      p.yaw = damp(p.yaw, Math.atan2(p.vx, this.scroll + vf) * 0.42 + this.bank * 0.6, 0.12, dt);
       p.pitch = damp(p.pitch, clamp(p.vy / 95, -0.5, 0.5) + vf / 620, 0.12, dt);
     }
 
@@ -945,7 +957,7 @@ export class World {
 
   private stepTankers(dt: number) {
     const p = this.player, T = this.terrain;
-    if (this.rounds) for (const q of this.tankerQueue) { const h = this.rounds.halves[q.half!]; q.s = h ? h.s + q.off! : 1e9; }
+    if (this.rounds) for (const q of this.tankerQueue) { const h = this.rounds.runs[q.run!]; q.s = h ? h.s + q.off! : 1e9; }
     while (this.tankerQueue.length && this.anchor > this.tankerQueue[0].s - LEAD / (1 - PACE)) {
       const q = this.tankerQueue.shift()!;
       this.tankers.push({ id: this.nextId++, x: q.x, y: q.y, z: -(this.anchor + LEAD), vx: 0, vz: -this.scroll * PACE, roll: 0, leaving: 0, done: false });
@@ -1030,7 +1042,7 @@ export class World {
       }
       if (sees) sees = this.terrain.lineOfSight(e.x, e.y + (e.air ? 0 : 9), -e.z, p.x, p.y, -p.z);
       e.sees = sees;
-      const acquire = (({ ewr: 1.6, samr: this.alert ? 1.5 : 2.6, corvette: 3.0, kuznetsov: 3.0, kirov: 2.4, udaloy: 2.8, zsu: 0.9, boat: 1.3, flanker: 1.6 } as Record<string, number>)[e.kind] ?? 2) * this.jet.jamming * (this.mission.quick ?? 1);
+      const acquire = (({ ewr: 1.6, samr: this.alert ? 1.5 : 2.6, corvette: 3.0, kuznetsov: 1.7, kirov: 1.4, udaloy: 1.6, zsu: 0.9, boat: 1.3, flanker: 1.6 } as Record<string, number>)[e.kind] ?? 2) * this.jet.jamming * (this.mission.quick ?? 1);
       e.track = clamp(e.track + (sees ? dt / acquire : -dt / 1.1), 0, 1);
       if (e.track > 0.02) threat = Math.max(threat, 1);
       if (e.track >= 1) {
@@ -1100,12 +1112,12 @@ export class World {
   /** Around the outer ships until they are gone, and only then closer to the middle. */
   private stepStages() {
     const R = this.rounds; if (!R || this.phase !== 'flying') return;
-    let next = Infinity; for (const e of this.entities) if (e.ship && !e.dead) next = Math.min(next, e.stage ?? 0);
-    if (next < Infinity && next > R.lap) { R.go(this.anchor, next); this.say(R.laps[next].text!, 'good'); }
-    R.keep(this.anchor);
-    // Both sides have been flown and something is still afloat.
-    const h = R.half(this.anchor); if (h === this.halfWay) return;
-    this.halfWay = h; const H = R.halves; if (h > 1 && next === H[h].lap && H[h - 1].lap === next && H[h - 2].lap === next) this.say('Still afloat. Going around again.', 'info', `again${next}`);
+    const was = R.lap, [r, from, turn] = STEAM;
+    R.plan(this.anchor, this.entities.filter((e) => e.ship && !e.dead).map((e) => { const [x, z] = e.ship!.home; return { id: e.id, stage: e.stage ?? 0, at: (t) => { const a = from + (this.time + t) * turn; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; } }; }));
+    if (R.lap > was) this.say(R.laps[R.lap].text!, 'good');
+    // Rolling out of a turn: what lies ahead.
+    const i = R.run(this.anchor); if (i === this.runAt) return;
+    this.runAt = i; const e = this.entity(R.runs[i].aim); if (e && !e.dead) this.say(R.runs[i - 1].aim === e.id ? 'Still afloat. Going in again.' : `${e.def.name} ahead. Start your run.`, 'info', `run${i}`);
   }
 
   /** Seconds until a ship launches at our own fleet. The cruiser goes first, the submarine half a turn later. */
@@ -1114,9 +1126,11 @@ export class World {
     return (again ? L.every : L.first + (kind === 'oscar' ? L.every / 2 : 0)) * (this.damageScale < 1 ? 1.5 : 1) * Math.max(1, 90 / this.jet.cruise);
   }
   /** At Training a ship needs fewer hits, or the last ones take forever. */
-  private get tough() { return (this.mission.tough ?? 1) * (this.damageScale < 1 ? 0.7 : 1); }
+  private get tough() { return (this.mission.tough ?? 1) * (this.damageScale < 1 ? 0.7 : 1) * this.heavy; }
+  /** In arcade mode a ship is stronger against a heavier load, or everything aboard dropped at once would sink any of them. */
+  private heavy = 1;
   /** What a thing could take when it was whole. */
-  full(e: Entity) { return e.def.hp * (e.ship ? this.tough : 1); }
+  full(e: Entity) { return e.def.hp * (e.ship ? this.tough * (this.mission.arcade && e.def.hp > 1500 ? 1.35 : 1) : 1); }
   /** The ships that can still launch, and the seconds the first of them needs. */
   launchers() { let n = 0, first = Infinity; for (const e of this.entities) if (e.ship && !e.dead && e.ship.launch < Infinity) { n++; first = Math.min(first, e.ship.launch); } return { n, first }; }
 
@@ -1129,19 +1143,19 @@ export class World {
   /** The whole fleet turns together, as ships under attack from the air do, so they keep their places and never meet. */
   private stepWarship(e: Entity, dt: number) {
     const S = e.ship!, H = HULLS[e.kind]!, p = this.player, quick = this.mission.quick ?? 1, easy = this.damageScale < 1 ? 1.4 : 1;
-    this.circle(e, 90, -0.6, 0.052); if (this.phase !== 'flying') return;
+    this.circle(e, ...STEAM); if (this.phase !== 'flying') return;
     const d = dist2(e, p); if (d < 900) {
       const shooting = this.entities.reduce((n, q) => n + (q.ship && !q.dead ? q.ship.mounts.filter((m) => m.kind === 'gun' && m.left > 0).length : 0), 0);
       for (const m of S.mounts) {
         m.cool -= dt; if (m.out || !p.alive) continue;
         const [x, z] = aboard(e, m.x, m.z), o = { x, y: m.y * H.scale + 1.5, z }, r = dist3(o, p);
         if (m.kind === 'gun') {
-          const on = r < 270 && p.y - o.y < GUN_CEILING && (e.track >= 1 || r < 130);
+          const on = r < REACH.gun && p.y - o.y < GUN_CEILING && (e.track >= 1 || r < 110);
           if (m.left > 0) { m.t += dt * 14; while (m.t >= 1 && m.left > 0) { m.t--; m.left--; if (on) this.shootAtPlayer(o, 310, 0.14, 3, 0); } if (!m.left) m.cool = (5.5 + this.rng() * 2.5) * quick * easy; }
           else if (on && m.cool <= 0 && shooting < 2) { m.left = 12; m.t = 0; }
         } else if (m.kind === 'flak') {
           // Big shells that burst near where the jet is going. They reach above the ceiling of the small guns, but only the radar can lay them.
-          if (e.track < 1 || r > 640 || r < 110 || m.cool > 0) continue;
+          if (e.track < 1 || r > REACH.flak || r < 110 || m.cool > 0) continue;
           m.cool = (3 + this.rng() * 1.6) * quick * easy; const t = r / 430, off = () => (this.rng() - 0.5) * 2 * (15 + r * 0.035), to = { x: p.x + p.vx * t + off(), y: p.y + p.vy * t * 0.4 + off() * 0.7, z: p.z + p.vz * t + off() };
           this.bullets.push({ ...o, vx: (to.x - o.x) / t, vy: (to.y - o.y) / t, vz: (to.z - o.z) / t, life: t, own: false, damage: 8, heavy: true, bursts: true }); this.events.push({ type: 'gun', own: false, ...o });
         }
@@ -1161,7 +1175,7 @@ export class World {
       if (e.burst > 0.8) { e.burst = 0; m.cool = 7 * quick; this.fireAtPlayer({ ...from, y: y - 4 }, { seeker: 'ir', guide: -1, peak: 190, turn: 1.7, burn: 1.1, life: 3.0, damage: 28, up: 0.35, look: 'igla' }); }
       return;
     }
-    const wait = (this.groupCool.get('ships') ?? 0) - this.time; if (e.track < 1 || wait > 0 || r > 680 || r < 130) return;
+    const wait = (this.groupCool.get('ships') ?? 0) - this.time; if (e.track < 1 || wait > 0 || r > REACH.sam || r < 150) return;
     if (this.missiles.filter((q) => !q.own && q.lock).length >= (quick < 0.7 || this.mission.arcade ? 2 : 1)) return;
     const big = e.kind === 'kirov'; m.cool = 3; this.groupCool.set('ships', this.time + 5.2 * quick * (this.damageScale < 1 ? 1.4 : 1));
     this.fireAtPlayer({ ...from, y: y - 5 }, { seeker: 'command', guide: e.id, peak: 215, turn: 1.35, burn: big ? 2.6 : 2.1, life: big ? 6.2 : 5, damage: big ? 55 : 42, up: 1, look: big ? 's300' : 'tor' });
@@ -1505,7 +1519,7 @@ export class World {
     const facing = Math.abs(wrapAngle(Math.atan2(p.x - e.x, -(p.z - e.z)) - e.heading)) < 0.3;
     if (e.burst > 0) {
       e.burst -= dt; e.track += dt * 9;
-      while (e.track >= 1) { e.track--; this.shootAtPlayer(e, 290, 0.05, 3.2, -2); }
+      while (e.track >= 1) { e.track--; this.shootAtPlayer(e, 290, 0.05, e.kind === 'helix' ? 1.9 : 3.2, -2); }
     } else if (p.alive && facing && ahead > 20 && d < 230 && e.cool <= 0) { e.burst = 0.6; e.cool = 2.3 + this.rng(); }
   }
 
@@ -1839,6 +1853,9 @@ export class World {
     p.hull -= amount;
     this.tally.damageTaken += amount;
     this.events.push({ type: 'damage', amount });
+    // Below half its health an engine loses its afterburner.
+    const n = this.jet.engines, was = reheat((p.hull + amount) / this.jet.hull, n), now = reheat(p.hull / this.jet.hull, n);
+    if (this.jet.afterburning && p.hull > 0 && now < was && (!now || !wear(p.hull / this.jet.hull, n).out)) this.say(now ? `${p.weak ? 'Left' : 'Right'} engine hit. Afterburner on one side only.` : 'No afterburner left.', 'bad', `heat${now}`);
     // Half the engines is half the push, until a tanker puts it right.
     if (!p.out && p.hull > 0 && wear(p.hull / this.jet.hull, this.jet.engines).out) {
       p.out = true; p.systems.engine = Math.min(p.systems.engine, 0.5); this.events.push({ type: 'flameout', left: p.weak === 1 }); this.say(`${p.weak ? 'Left' : 'Right'} engine out. Less speed.`, 'bad');

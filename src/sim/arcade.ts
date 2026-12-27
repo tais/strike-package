@@ -14,7 +14,7 @@ const FRAIL: Record<Level, number> = { training: 1, combat: 1.15, veteran: 1.33,
 export function arcade(m: MissionDef, level: Level = 'combat'): MissionDef {
   const key = `${m.id} ${level}`, have = made.get(key); if (have) return have;
   const out: MissionDef = {
-    ...m, arcade: true, frail: FRAIL[level], variant: `arcade${m.variant ?? ''}`, spawns: m.kind === 'strike' || m.kind === 'escort' ? crowd(m) : m.kind === 'intercept' ? flotilla(m) : m.kind === 'ships' ? escorts(m) : m.spawns, interceptors: m.kind === 'defend' || m.kind === 'ships' ? squadrons(m) : m.interceptors, waves: m.waves?.map(swell), attacks: m.attacks?.map((a) => ({ ...a, fighters: [...a.fighters, ...a.fighters.slice(0, 2).map((f) => ({ x: -f.x, alt: f.alt + 5 }))] })), raids: m.raids?.map((r) => (r.swarm ? { ...r, swarm: r.swarm * 2 } : pack(r, m.raids!.filter((q) => !q.swarm).indexOf(r)))), moreTankers: (m.moreTankers ?? 0) + 1, tough: (m.tough ?? 1) * 2.1, flights: m.flights && { every: m.flights.every * 0.6, most: m.flights.most + 1 },
+    ...m, arcade: true, frail: FRAIL[level], variant: `arcade${m.variant ?? ''}`, spawns: m.kind === 'strike' || m.kind === 'escort' ? crowd(m) : m.kind === 'intercept' ? flotilla(m) : m.kind === 'ships' ? escorts(m) : m.spawns, interceptors: m.kind === 'defend' || m.kind === 'ships' ? squadrons(m) : m.interceptors, waves: m.waves?.map(swell), attacks: m.attacks?.map((a) => ({ ...a, fighters: [...a.fighters, ...a.fighters.slice(0, 2).map((f) => ({ x: -f.x, alt: f.alt + 5 }))] })), raids: m.raids?.map((r) => (r.swarm ? { ...r, swarm: r.swarm * 2 } : pack(r, m.raids!.filter((q) => !q.swarm).indexOf(r)))), moreTankers: (m.moreTankers ?? 0) + 1, tough: (m.tough ?? 1) * 2.7, flights: m.flights && { every: m.flights.every * 0.6, most: m.flights.most + 1 },
   };
   made.set(key, out); return out;
 }
@@ -71,14 +71,13 @@ function flotilla(m: MissionDef): Spawn[] {
   }
   return out;
 }
-/** A ring of patrol boats around the big ships, with a corvette on two sides. It is the first thing you meet on the way in. */
+/** A few patrol boats around the big ships, with a corvette on two sides. One boat waits on the way in. */
 function escorts(m: MissionDef): Spawn[] {
-  const c = m.center!, out = [...m.spawns, { kind: 'boat' as EnemyKind, x: -90, s: -c.s + 2500 }, { kind: 'boat' as EnemyKind, x: 110, s: -c.s + 2620 }];
+  const c = m.center!, out = [...m.spawns, { kind: 'boat' as EnemyKind, x: -90, s: -c.s + 2500 }];
   for (let k = 0; k < 8; k++) {
-    const a = ((k + 0.5) * Math.PI) / 4, x = c.x + Math.sin(a) * 800, s = c.s + Math.cos(a) * 1080;
-    // They circle, so the two of a pair stay well apart.
+    const a = (k * Math.PI) / 4, x = c.x + Math.sin(a) * 1000, s = c.s + Math.cos(a) * 1150;
     if (k % 4 === 2) out.push({ kind: 'corvette', x: Math.round(x), s: Math.round(s) });
-    else for (const d of [-115, 115]) out.push({ kind: 'boat', x: Math.round(x + Math.cos(a) * d), s: Math.round(s - Math.sin(a) * d) });
+    else out.push({ kind: 'boat', x: Math.round(x), s: Math.round(s) });
   }
   return out;
 }

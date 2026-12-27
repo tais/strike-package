@@ -16,8 +16,8 @@ const maps = new Map<string, MissionMap>();
 
 export function missionMap(m: MissionDef): MissionMap {
   const key = `${m.id}/${m.variant ?? ''}`, have = maps.get(key); if (have) return have;
-  // In stages, the drawing shows every stage flown once around.
-  const route = m.route.laps ? new Rounds(m.route.laps, m.route.start!, [...m.route.laps.flatMap((_, i) => [i, i]), ...Array(6).fill(m.route.laps.length - 1)]) : new Route(m.route.turns, m.route.loop?.to ?? m.length, m.route.loop ?? null);
+  // In stages, the drawing shows one run at every ship, as if each of them sank.
+  const route = m.route.laps ? Rounds.nominal(m.route.laps, m.route.start!, m.spawns.flatMap((q, id) => (q.stage === undefined ? [] : [{ id, stage: q.stage, at: (): [number, number] => [q.x, -q.s] }])), 12) : new Route(m.route.turns, m.route.loop?.to ?? m.length, m.route.loop ?? null);
   const t = m.terrain, land = t.kind === 'coast' ? new CoastTerrain(t, route, m.seed) : t.kind === 'mountain' ? new MountainTerrain(t, route, m.seed) : t.kind === 'sea' ? new SeaTerrain(t, route, m.seed) : new ValleyTerrain(t, m.seed);
   const place = (x: number, s: number): Spot => (m.placed === 'route' ? route.toMap(x, s) : { x, z: -s, h: 0 });
   const p2 = (x: number, s: number): P2 => { const p = place(x, s); return [p.x, p.z]; };

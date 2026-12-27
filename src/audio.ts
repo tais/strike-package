@@ -187,7 +187,7 @@ export class Sound {
   frame(w: World | null, flying: boolean) {
     const c = this.ctx; if (!c) return; const t = c.currentTime, e = this.engine, set = (p: AudioParam, v: number, k = 0.08) => p.setTargetAtTime(v, t, k);
     if (!w || !flying) { for (const g of [e.g, e.hum, e.roar, e.crackle, this.gun.g, this.tone.g, this.growl.g, this.hiss]) set(g.gain, 0, 0.1); this.firing = false; return; }
-    const p = w.player, b = p.burn;
+    const p = w.player, b = Math.max(p.burn, p.rush * 0.7);
     // With one engine gone it is quieter. A single engine on its last legs coughs.
     const rough = wear(p.hull / w.jet.hull, w.jet.engines).rough && Math.sin(t * 19) + Math.sin(t * 31.7) > 0.7, a = !p.alive ? 0.2 : rough ? 0.45 : p.out ? 0.68 : 1;
     const E = ENGINES[this.jet], lit = w.jet.afterburning ? b : 0, strain = Math.min(1, (p.g - 1) / 7);
