@@ -36,7 +36,7 @@ export type Mode = 'campaign' | 'single' | 'arcade';
 export function briefing(o: { war: War | null; best: Record<string, number> | null; onMode(mode: Mode): void; chart: RouteChart; save: Hangar; choice: Choice; pad: boolean; onFly(c: Choice): void; onChange(c: Choice): void; onExtras(): void; /** Start the campaign over, with nothing. */ onReset(): void }) {
   const { chart, save, war, best } = o, choice = { ...o.choice }, ids = Object.keys(JETS) as JetId[];
   /** The mission as it would be flown today. */
-  const today = () => { const m = MISSIONS[choice.mission]; return best ? arcade(harder(m, choice.level)) : sortie(m, war, choice.level); };
+  const today = () => { const m = MISSIONS[choice.mission]; return best ? arcade(harder(m, choice.level), choice.level) : sortie(m, war, choice.level); };
   const mix = () => save.mixes?.[choice.mission] ?? MISSIONS[choice.mission].mix;
   const loads = (id: JetId) => JETS[id].loadouts.map((d) => { const l = loaded(d, mix(), today()); return best ? arm(id, l) : l; });
   const el = h(`<div class="sheet">

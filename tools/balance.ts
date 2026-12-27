@@ -7,7 +7,7 @@ import { LEVELS, type Level } from '../src/campaign.ts';
 
 /** node tools/balance.ts [missions per line] [damage scale, or the name of a pilot level] [only this jet, or all] [mission] [extras, comma separated, or none] [arcade or normal] [air, even or ground; otherwise what the mission suggests] */
 const runs = Number(process.argv[2] ?? 20), level = LEVELS[process.argv[3] as Level] ? (process.argv[3] as Level) : null, damageScale = level ? LEVELS[level].damage : Number(process.argv[3] ?? 1), only = process.argv[4] ?? 'all';
-const more = process.argv[7] === 'arcade', plain = harder(MISSIONS[process.argv[5] ?? 'depot-raid'], level ?? 'combat'), mission = more ? arcade(plain) : plain, extras = (process.argv[6] ?? '').split(',').filter((x) => x && x !== 'none') as ExtraId[];
+const more = process.argv[7] === 'arcade', plain = harder(MISSIONS[process.argv[5] ?? 'depot-raid'], level ?? 'combat'), mission = more ? arcade(plain, level ?? 'combat') : plain, extras = (process.argv[6] ?? '').split(',').filter((x) => x && x !== 'none') as ExtraId[];
 const pilots: [string, (n: number) => Bot][] = [['passenger', () => passenger], ['novice', novice], ['veteran', () => veteran()]];
 
 console.log('jet    load       pilot      win%  lost%  dist%  secs  tracked  launches  dodged  hull% earns $M restocks  convoy  kills' + (more ? '   score  chain' : ''));

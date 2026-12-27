@@ -117,6 +117,8 @@ export interface MissionDef {
   variant?: string;
   /** At Veteran and Ace: how much sooner crews react (below 1 is sooner), and fighters on top of what the jet attracts. */
   quick?: number; moreFighters?: number;
+  /** How much harder every hit on our B-52s counts. Their own strength stays the same, or the display would show them damaged from the start. */
+  frail?: number;
   /** What a kill pays here. Below 1 where there is far more to shoot down than elsewhere, or nobody would replay the rest. */
   pay?: number;
   /** Played for points: more enemies, more weapons, and a chain that multiplies what a kill is worth. */

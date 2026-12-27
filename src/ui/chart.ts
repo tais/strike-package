@@ -64,12 +64,14 @@ export class RouteChart {
     for (const r of this.map.roads) { g.beginPath(); r.forEach(([x, z], i) => (i ? g.lineTo(this.X(x, z), this.Y(x, z)) : g.moveTo(this.X(x, z), this.Y(x, z)))); g.stroke(); }
     g.fillStyle = '#d9b44a'; g.strokeStyle = '#6d5520'; g.lineWidth = 1.5; for (const w2 of this.map.towns) { g.beginPath(); g.ellipse(this.X(w2.x, w2.z), this.Y(w2.x, w2.z), Math.max(6, w2.r * this.k * 0.75), Math.max(5, w2.r * this.k * 0.62), 0.4, 0, 7); g.fill(); g.stroke(); }
     const f = this.map.airfield; if (f) { g.save(); g.translate(this.X(f.x, f.z), this.Y(f.x, f.z)); g.rotate(f.h - Math.atan2(this.q, this.c)); g.fillStyle = '#4b5560'; g.fillRect(-4, (-f.length / 2) * this.k, 8, f.length * this.k); g.restore(); }
+    // Paper by a dim lamp: only the map itself goes darker, what is drawn over it stays clear.
+    g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(16,26,25,0.36)'; g.fillRect(0, 0, W, H);
     return out;
   }
 
   draw(m: MissionDef, load: Loadout) {
     this.setMission(m); if (!this.bases.has(m.id)) this.bases.set(m.id, this.paintBase());
-    const c = this.el.getContext('2d')!, { place, route, land } = this.map, X = (x: number, z: number) => this.X(x, z), Y = (x: number, z: number) => this.Y(x, z), RED = '#b3261e', INK = '#1b2322', MARK = '#a3195b';
+    const c = this.el.getContext('2d')!, { place, route, land } = this.map, X = (x: number, z: number) => this.X(x, z), Y = (x: number, z: number) => this.Y(x, z), RED = '#b3261e', INK = '#141b1a', PALE = '#ece7d6', MARK = '#f58fb9';
     c.clearRect(0, 0, W, H); c.drawImage(this.bases.get(m.id)!, 0, 0);
     // Threat rings.
     const f = Math.pow(load.signature, 0.25);
@@ -101,19 +103,19 @@ export class RouteChart {
       const p = route.toMap(q.x, q.s), a = p.h - Math.atan2(this.q, this.c); c.save(); c.translate(X(p.x, p.z), Y(p.x, p.z)); c.rotate(a - Math.PI / 2);
       c.strokeStyle = '#f0ead6'; c.lineWidth = 8; c.fillStyle = '#1d5fa8'; c.beginPath(); c.moveTo(16, 0); c.lineTo(-9, -13); c.lineTo(-3, 0); c.lineTo(-9, 13); c.closePath(); c.stroke(); c.fill(); c.restore();
     }
-    const lab = (t: string, x: number, y: number, col: string, al: CanvasTextAlign = 'center') => { c.font = '700 25px "B612", sans-serif'; const w = c.measureText(t).width, l = al === 'center' ? w / 2 : al === 'right' ? w : 0, px = clamp(x, l + 12, W - 12 - (w - l)), py = clamp(y, 32, H - 14); c.textAlign = al; c.lineWidth = 7; c.strokeStyle = 'rgba(240,234,214,0.92)'; c.lineJoin = 'round'; c.strokeText(t, px, py); c.fillStyle = col; c.fillText(t, px, py); };
+    const lab = (t: string, x: number, y: number, col: string, al: CanvasTextAlign = 'center') => { c.font = '700 25px "B612", sans-serif'; const w = c.measureText(t).width, l = al === 'center' ? w / 2 : al === 'right' ? w : 0, px = clamp(x, l + 12, W - 12 - (w - l)), py = clamp(y, 32, H - 14); c.textAlign = al; c.lineWidth = 7; c.strokeStyle = 'rgba(20,29,28,0.86)'; c.lineJoin = 'round'; c.strokeText(t, px, py); c.fillStyle = col; c.fillText(t, px, py); };
     // A triangle on every target; two side by side share one.
     const tg = m.spawns.filter((s) => s.primary && !s.wreck), spots: [number, number][] = [];
     for (const s of tg) { const p = place(s.x, s.s), x = X(p.x, p.z), y = Y(p.x, p.z), near = spots.find((q) => Math.hypot(q[0] - x, q[1] - y) < 34); if (near) { near[0] = (near[0] + x) / 2; near[1] = (near[1] + y) / 2; } else spots.push([x, y]); }
     if (!spots.length) { const home = m.center ?? m.labels.find((l) => l.target) ?? { x: 0, s: m.length }, p = place(home.x, home.s); spots.push([X(p.x, p.z), Y(p.x, p.z)]); }
     const [tx, ty] = spots[spots.length - 1];
     const raid = m.kind === 'strike' || m.kind === 'escort';
-    if (raid) for (const [x, y] of spots) { c.strokeStyle = MARK; c.lineWidth = 5; c.beginPath(); c.moveTo(x, y - 19); c.lineTo(x + 18, y + 13); c.lineTo(x - 18, y + 13); c.closePath(); c.stroke(); }
+    if (raid) for (const [x, y] of spots) { c.beginPath(); c.moveTo(x, y - 19); c.lineTo(x + 18, y + 13); c.lineTo(x - 18, y + 13); c.closePath(); c.strokeStyle = INK; c.lineWidth = 10; c.stroke(); c.strokeStyle = MARK; c.lineWidth = 5; c.stroke(); }
     else { c.fillStyle = m.kind === 'intercept' ? '#1d5fa8' : '#2f6b45'; c.strokeStyle = '#f0ead6'; c.lineWidth = 5; c.beginPath(); c.arc(tx, ty, 14, 0, 7); c.stroke(); c.fill(); }
-    for (const l of m.labels) { const p = place(l.x, l.s); if (l.target) lab(l.text, tx, ty - 32, raid ? MARK : m.kind === 'intercept' ? '#1d4f8a' : '#1f5133'); else lab(l.text, X(p.x, p.z), Y(p.x, p.z), '#5a4326'); }
-    const s0 = route.at(0), s1 = route.at(m.length); lab('Start', X(s0.x, s0.z) + 10, Y(s0.x, s0.z) - 16, INK, 'left'); if (!m.route.loop && raid) lab('Exit', X(s1.x, s1.z) - 10, Y(s1.x, s1.z) - 16, INK, 'right');
+    for (const l of m.labels) { const p = place(l.x, l.s); if (l.target) lab(l.text, tx, ty - 32, raid ? MARK : m.kind === 'intercept' ? '#a9cdf0' : '#a3dab6'); else lab(l.text, X(p.x, p.z), Y(p.x, p.z), '#ecd0a4'); }
+    const s0 = route.at(0), s1 = route.at(m.length); lab('Start', X(s0.x, s0.z) + 10, Y(s0.x, s0.z) - 16, PALE, 'left'); if (!m.route.loop && raid) lab('Exit', X(s1.x, s1.z) - 10, Y(s1.x, s1.z) - 16, PALE, 'right');
     // North.
-    const nx = W - 82, ny = 76, dx = -this.q, dy = -this.c; arrow(nx - dx * 26, ny - dy * 26, nx + dx * 26, ny + dy * 26, INK, 4); lab('N', nx + dx * 40, ny + dy * 40 + 9, INK);
+    const nx = W - 82, ny = 76, dx = -this.q, dy = -this.c; arrow(nx - dx * 26, ny - dy * 26, nx + dx * 26, ny + dy * 26, PALE, 4); lab('N', nx + dx * 40, ny + dy * 40 + 9, PALE);
     const rings = `With ${load.name.toLowerCase()}, enemy radar rings are ${load.signature > 0.1 ? 'large' : 'small, with gaps between them'}.`;
     this.el.setAttribute('aria-label', `Map of ${m.name}. ${m.kind === 'intercept' ? `${m.briefing} Red arrows show the seven raids.` : raid ? `${m.briefing}${m.attacks ? ' Red arrows show where fighters come for them.' : ''} ${rings}` : 'The route flies a figure of eight over the convoy, and red arrows show where the enemy comes from.'} ${tankerSpots(m, load).length} tanker drones on the way.`);
   }

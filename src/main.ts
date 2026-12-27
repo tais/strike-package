@@ -73,7 +73,7 @@ function toBriefing() {
 /** Put the chosen jet over the chosen country. */
 function setUp() {
   const m = myMission(), war = atWar();
-  world = new World(save.arcade ? arcade(harder(m, myLevel())) : sortie(m, war, myLevel()), save.jet, save.arcade ? arm(save.jet, myLoad()) : myLoad(), params.has('seed') ? Number(params.get('seed')) : Date.now() % 100000 + runs++, LEVELS[myLevel()].damage, ticked(save, save.jet, !!war));
+  world = new World(save.arcade ? arcade(harder(m, myLevel()), myLevel()) : sortie(m, war, myLevel()), save.jet, save.arcade ? arm(save.jet, myLoad()) : myLoad(), params.has('seed') ? Number(params.get('seed')) : Date.now() % 100000 + runs++, LEVELS[myLevel()].damage, ticked(save, save.jet, !!war));
   sound.fit(world.jetId, world.jet.gun, world.map.land.snow); radio.reset(world);
   stage.load(world);
 }
@@ -171,7 +171,7 @@ function dispatch(w: World) {
     stage.handle(e); radio.event(e, w);
     switch (e.type) {
       case 'kill': if (e.points) { const q = w.entity(e.id); if (q) hud.pop(q, e.points); } break;
-      case 'explosion': sound.boom(e.size, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z)); break;
+      case 'explosion': { const d = Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z); if (e.bomber) sound.bomb(d); else sound.boom(e.size, d); break; }
       case 'launch': sound.launch(e.own, Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z)); break;
       case 'release': sound.release(); break;
       case 'flares': if (e.own) sound.flares(); break;

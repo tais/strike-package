@@ -1,4 +1,4 @@
-import { type EnemyKind, type JetDef, type JetId, type Loadout, type MissionDef, type Raid, type Spawn, type Wave } from './data.ts';
+import { type EnemyKind, type JetDef, type JetId, type Level, type Loadout, type MissionDef, type Raid, type Spawn, type Wave } from './data.ts';
 import { missionMap } from './map.ts';
 import { makeRng } from './math.ts';
 
@@ -7,12 +7,14 @@ import { makeRng } from './math.ts';
  * It is played for points. The squadron budget and the campaign stay out of it.
  */
 const made = new Map<string, MissionDef>();
+/** Our own B-52s take less with every level: about 100, 87, 75 and 65% of the hits. */
+const FRAIL: Record<Level, number> = { training: 1, combat: 1.15, veteran: 1.33, ace: 1.55 };
 
 /** The mission with its extra enemies. Always the same ones, so a score can be compared. */
-export function arcade(m: MissionDef): MissionDef {
-  const key = m.id + (m.variant ?? ''), have = made.get(key); if (have) return have;
+export function arcade(m: MissionDef, level: Level = 'combat'): MissionDef {
+  const key = `${m.id} ${level}`, have = made.get(key); if (have) return have;
   const out: MissionDef = {
-    ...m, arcade: true, variant: `arcade${m.variant ?? ''}`, spawns: m.kind === 'strike' || m.kind === 'escort' ? crowd(m) : m.kind === 'intercept' ? flotilla(m) : m.spawns, interceptors: m.kind === 'defend' ? squadrons(m) : m.interceptors, waves: m.waves?.map(swell), attacks: m.attacks?.map((a) => ({ ...a, fighters: [...a.fighters, ...a.fighters.slice(0, 2).map((f) => ({ x: -f.x, alt: f.alt + 5 }))] })), raids: m.raids?.map((r) => (r.swarm ? { ...r, swarm: r.swarm * 2 } : pack(r, m.raids!.filter((q) => !q.swarm).indexOf(r)))), moreTankers: (m.moreTankers ?? 0) + 1,
+    ...m, arcade: true, frail: FRAIL[level], variant: `arcade${m.variant ?? ''}`, spawns: m.kind === 'strike' || m.kind === 'escort' ? crowd(m) : m.kind === 'intercept' ? flotilla(m) : m.spawns, interceptors: m.kind === 'defend' ? squadrons(m) : m.interceptors, waves: m.waves?.map(swell), attacks: m.attacks?.map((a) => ({ ...a, fighters: [...a.fighters, ...a.fighters.slice(0, 2).map((f) => ({ x: -f.x, alt: f.alt + 5 }))] })), raids: m.raids?.map((r) => (r.swarm ? { ...r, swarm: r.swarm * 2 } : pack(r, m.raids!.filter((q) => !q.swarm).indexOf(r)))), moreTankers: (m.moreTankers ?? 0) + 1,
   };
   made.set(key, out); return out;
 }

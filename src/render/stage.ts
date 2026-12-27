@@ -22,9 +22,9 @@ import { Debris } from './debris.ts';
 
 const T = TSLns as any;
 const SHARP = 'strike-package-sharpness';
-const TILT = (51 * Math.PI) / 180, DIST = 306;
+const TILT = (51 * Math.PI) / 180, DIST = 336;
 /** Half the width of the square that has shadows, and two directions across it. */
-const SHADE = 435, RIGHT = new THREE.Vector3(), UP = new THREE.Vector3();
+const SHADE = 470, RIGHT = new THREE.Vector3(), UP = new THREE.Vector3();
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion();
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -47,7 +47,7 @@ export class Stage {
   private sun = new THREE.DirectionalLight(0xffe9cb, 3.5);
   /** Holds everything that moves, in the jet's own axes. It turns over the map as the route bends. */
   private rig = new THREE.Group();
-  private fog = { near: T.uniform(437), far: T.uniform(1327), color: T.uniform(new THREE.Color(0xb7c0c2)) };
+  private fog = { near: T.uniform(470), far: T.uniform(1360), color: T.uniform(new THREE.Color(0xb7c0c2)) };
   private decoys: THREE.Object3D[] = []; private lean = 0;
   private jet: PlayerJet | null = null;
   private land: Landscape | null = null;
@@ -260,7 +260,7 @@ export class Stage {
     put(this.camera.position, this.camX - Math.sin(this.swing) * back + rnd(-sh, sh), this.camY + Math.sin(TILT) * D + rnd(-sh, sh), cz + Math.cos(this.swing) * back);
     this.camera.lookAt(put(V, this.camX + rnd(-sh, sh) * 0.3, this.camY, cz)); this.camera.rotateZ(-this.lean);
     this.camera.updateMatrixWorld();
-    this.fog.near.value = 437 + (D - DIST) * 1.1; this.fog.far.value = 1327 + (D - DIST) * 1.1;
+    this.fog.near.value = 470 + (D - DIST) * 1.1; this.fog.far.value = 1360 + (D - DIST) * 1.1;
     // The square of shadows moves in whole dots, as the sun sees it. Otherwise every edge would crawl.
     const S = this.look.sun, dot = (2 * SHADE) / this.sun.shadow.mapSize.x, at = put(this.sun.target.position, this.camX, 20, cz - 72);
     const right = RIGHT.set(0, 1, 0).cross(S).normalize(), up = UP.crossVectors(S, right), r = at.dot(right), u = at.dot(up);

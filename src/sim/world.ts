@@ -24,7 +24,7 @@ export const idleInput = (): PlayerInput => ({
 });
 
 export type SimEvent =
-  | { type: 'explosion'; x: number; y: number; z: number; size: number; ground: boolean; water: boolean }
+  | { type: 'explosion'; x: number; y: number; z: number; size: number; ground: boolean; water: boolean; /** One of the bombs in a bomber's string. */ bomber?: boolean }
   | { type: 'hit'; x: number; y: number; z: number; water: boolean; metal: boolean }
   | { type: 'launch'; x: number; y: number; z: number; own: boolean; seeker: string }
   | { type: 'release'; weapon: string }
@@ -1492,7 +1492,7 @@ export class World {
       if (k >= 1) {
         b.done = true;
         const w = WEAPONS[b.weapon];
-        this.boom(b.to.x, b.to.y, b.to.z, w.splash! > 30 ? 3 : w.splash! > 20 ? 1.9 : 1.5);
+        this.boom(b.to.x, b.to.y, b.to.z, w.splash! > 30 ? 3 : w.splash! > 20 ? 1.9 : 1.5, b.weapon === 'mk82');
         for (const e of [...this.entities]) {
           if (e.dead || e.friend || (e.air && e.y - b.to.y > 25)) continue;
           const d = Math.max(0, dist2(e, b.to) - e.def.radius * 0.6);
@@ -1546,16 +1546,16 @@ export class World {
 
   // ------------------------------------------------------------------ damage
 
-  private boom(x: number, y: number, z: number, size: number) {
+  private boom(x: number, y: number, z: number, size: number, bomber = false) {
     const h = this.terrain.height(x, -z);
-    this.events.push({ type: 'explosion', x, y, z, size, ground: y < Math.max(0, h) + 6, water: h < 0 && y < 6 });
+    this.events.push({ type: 'explosion', x, y, z, size, ground: y < Math.max(0, h) + 6, water: h < 0 && y < 6, bomber });
   }
 
   private hurt(e: Entity, amount: number, ground = false) {
     if (e.dead) return;
     // A bomber under fire calls its escort.
     if (e.slot && e.kind !== 'shahed') this.exposed = Math.max(this.exposed, 5);
-    e.hp -= amount;
+    e.hp -= e.kind === 'b52' ? amount * (this.mission.frail ?? 1) : amount;
     if (e.hp > 0) return;
     if (e.n !== undefined && !e.friend) this.tally.wrecked.push(e.n);
     if (e.friend) {

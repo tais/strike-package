@@ -69,7 +69,7 @@ In single missions and arcade mode every jet and every extra is free.
 - **Veteran:** more fighters, and they shoot sooner.
 - **Ace:** the most fighters and missile sites, the quickest crews, and hits do a quarter more damage.
 
-All four also work in arcade mode.
+All four also work in arcade mode, where the B-52s you escort take less punishment with every level.
 
 ## Arcade
 
