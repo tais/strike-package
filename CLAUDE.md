@@ -132,7 +132,7 @@ A new jet or level also changes the counts in `README.md`, at the top of this fi
 - The player's roll and pitch are only for show. How the jet flies comes from its speed sideways and up.
 - Spawns are numbered by their order in the mission file, and the campaign saves those numbers. Reordering them moves the wrecks in a campaign that is already running.
 - The save is in localStorage under `strike-package`. Nobody was playing yet, so there is no conversion of older saves: one without the basic jet is ignored and the player starts fresh. Once people play, renaming a jet or a mission will need one.
-- Voices come from the computer (`speechSynthesis`), so they differ per browser and can't go through a radio filter. `quality()` in `radio.ts` ranks them by name and skips the old robot voices a Mac lists next to the good ones.
+- Voices come from the computer (`speechSynthesis`), so they differ per browser and can't go through a radio filter. `quality()` in `radio.ts` ranks them by name and skips the joke voices a Mac lists next to the good ones. Only English voices may speak: first one on the computer itself, then one over the internet (Chrome and Edge bring those), then an old robot, and otherwise nobody (`voiceless`). Without a voice of our choice the browser takes the system's own, and on a Dutch Windows a Dutch voice read the calls.
 - The sea is drawn by `waterMaterial()`: three crossing trains of waves, with `calm` for the mountain valley. More foam quickly looks like a gale.
 - Clouds must never hide an enemy. Their strength is `cloud` in `looks.ts` times the factor in `Stage.drawClouds()`.
 - The grain of the night look is laid out in whole pixels. Any other size gives a woven pattern on screen.

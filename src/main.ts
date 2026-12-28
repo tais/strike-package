@@ -204,7 +204,7 @@ function frame(now: number) {
 function tick(dt: number) {
   const inp = input.read();
   if (input.took('mute')) { radio.muted = sound.toggleMute(); if (radio.muted) radio.stop(); }
-  if (input.took('voice')) { radio.on = !radio.on; if (!radio.on) radio.stop(); save.quiet = !radio.on; store(); if (mode === 'flying') hud.message(radio.on ? 'Radio on' : 'Radio off', 'info'); }
+  if (input.took('voice')) { radio.on = !radio.on; if (!radio.on) radio.stop(); save.quiet = !radio.on; store(); if (mode === 'flying') hud.message(!radio.on ? 'Radio off' : radio.voiceless ? 'No English voice on this computer' : 'Radio on', 'info'); }
   if (input.took('pause')) { if (mode === 'flying') setPaused(true); else if (mode === 'paused') setPaused(false); }
   if (mode === 'flying') input.took('confirm');
   // Most games steer with the arrow keys, so say it once a flight when somebody tries.

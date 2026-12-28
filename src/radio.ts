@@ -15,10 +15,11 @@ function clock(dx: number, ahead: number) { const h = Math.round((Math.atan2(dx,
 
 const WOMEN = ['Ava', 'Zoe', 'Allison', 'Samantha', 'Susan', 'Joelle', 'Noelle', 'Nicky', 'Aria', 'Jenny', 'Zira', 'Serena', 'Kate', 'Karen', 'Hazel', 'Moira', 'Tessa', 'Fiona', 'Female'];
 const MEN = ['Evan', 'Nathan', 'Tom', 'Alex', 'Aaron', 'Guy', 'David', 'Mark', 'Daniel', 'Oliver', 'Jamie', 'Lee', 'Ryan', 'George', 'Rishi', 'Male'];
-/** How human a voice sounds, going by its name: 0 is never used. Macs list joke voices and old robots next to the good ones, and mark downloaded ones as enhanced or premium. */
+/** How human a voice sounds, going by its name: 0 is never used, and an old robot only when there is nothing else. Macs list joke voices and robots next to the good ones, and mark downloaded ones as enhanced or premium. */
 function quality(v: SpeechSynthesisVoice) {
   const s = `${v.name} ${v.voiceURI}`;
-  if (/eloquence|\b(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Fred|Good News|Jester|Junior|Kathy|Organ|Ralph|Superstar|Trinoids|Whisper|Wobble|Zarvox|espeak)\b/i.test(s)) return 0;
+  if (/\b(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox)\b/i.test(s)) return 0;
+  if (/eloquence|\b(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Fred|Junior|Kathy|Ralph|espeak)\b/i.test(s)) return 0.5;
   return /premium|natural|neural/i.test(s) ? 4 : /enhanced/i.test(s) ? 3 : /super-compact/i.test(s) ? 1 : 2;
 }
 
@@ -30,12 +31,14 @@ export class Radio {
   onAir: (who: Who, on: boolean) => void = () => {};
   on = true; muted = false;
   private voices: Partial<Record<Who, SpeechSynthesisVoice>> = {};
-  private rank = 0; private free = 0; private now = 0; private last = new Map<string, number>(); private said = new Set<string>(); private heard = new Set<number>(); private wave = 0; private hull = 0; private who: Who = 'jet'; private turn = 0; private attack = -9; /** On the way down to the ship the landing officer keeps talking. */ private landing = false;
+  private rank = 0; private free = 0; private now = 0; private last = new Map<string, number>(); private said = new Set<string>(); private heard = new Set<number>(); private wave = 0; private hull = 0; private who: Who = 'jet'; private turn = 0; private began = 0; private attack = -9; /** On the way down to the ship the landing officer keeps talking. */ private landing = false;
 
   constructor() {
     const s = globalThis.speechSynthesis; if (!s) return;
     const pick = () => {
-      const all = s.getVoices().filter((v) => v.lang.startsWith('en') && v.localService !== false).map((v) => ({ v, q: quality(v) })).filter((x) => x.q > 0); if (!all.length) return;
+      const english = s.getVoices().filter((v) => /^eng?([-_]|$)/i.test(v.lang)).map((v) => ({ v, q: quality(v) })).filter((x) => x.q > 0), here = (x: { v: SpeechSynthesisVoice }) => x.v.localService !== false;
+      // A voice on the computer itself answers at once. Without a good one, one over the internet will do: a Dutch Windows has no English voice, but Chrome and Edge bring their own. Then the old robots.
+      const all = [(x: (typeof english)[0]) => here(x) && x.q >= 1, (x: (typeof english)[0]) => x.q >= 1, () => true].map((f) => english.filter(f)).find((l) => l.length); if (!all) return;
       // The best sounding voice wins; between equals the order of the names decides.
       const best = (names: string[], not: (SpeechSynthesisVoice | undefined)[] = []) => { let b: SpeechSynthesisVoice | undefined, top = 0; for (const { v, q } of all) { const n = names.findIndex((k) => v.name.includes(k)), r = q * 100 - n; if (n >= 0 && r > top && !not.includes(v)) { top = r; b = v; } } return b; };
       const any = all.reduce((a, b) => (b.q > a.q ? b : a)).v;
@@ -46,20 +49,23 @@ export class Radio {
 
   /** A computer loads a voice the first time it speaks, which takes a moment. Let each say something silent before takeoff. */
   private ready = false;
-  private wake() { const s = globalThis.speechSynthesis; if (!s || this.ready || !this.on || this.muted) return; this.ready = true; for (const v of new Set(Object.values(this.voices))) { const u = new SpeechSynthesisUtterance('go'); u.voice = v; u.lang = v.lang; u.volume = 0; u.rate = 2; s.speak(u); } }
+  private wake() { const s = globalThis.speechSynthesis; if (!s || this.ready || !this.on || this.muted || this.voiceless) return; this.ready = true; for (const v of new Set(Object.values(this.voices))) { const u = new SpeechSynthesisUtterance('go'); u.voice = v; u.lang = v.lang; u.volume = 0; u.rate = 2; s.speak(u); } }
 
   reset(w: World) { this.stop(); this.wake(); this.last.clear(); this.said.clear(); this.heard.clear(); this.wave = 0; this.hull = w.player.hull; this.rank = 0; this.free = -9; this.now = 0; this.attack = -9; this.landing = false; }
   stop() { if (this.rank) this.onAir(this.who, false); this.rank = 0; globalThis.speechSynthesis?.cancel(); }
 
+  /** No English voice to be found. Then the radio stays quiet, or the browser takes the system's own voice, and that reads English as if it were Dutch. */
+  get voiceless() { return !this.voices.jet; }
+
   /** An urgent call cuts in; any other is dropped while someone talks or just did, because late radio is useless. */
   private say(who: Who, text: string, rank: number, gap = 4, key = text): boolean {
-    const s = globalThis.speechSynthesis; if (!s || !this.on || this.muted) return false;
+    const s = globalThis.speechSynthesis, v = this.voices[who]; if (!s || !v || !this.on || this.muted) return false;
     if (this.now - (this.last.get(key) ?? -99) < gap) return false;
     const urgent = rank > 3 || (rank === 3 && text.includes('!')) || this.landing;
     if (this.rank && (!urgent || this.rank >= rank) || this.now < this.free + (urgent ? GAP : PAUSE)) return false;
     if (this.rank) s.cancel();
-    this.last.set(key, this.now); this.rank = rank; this.who = who;
-    const u = new SpeechSynthesisUtterance(text), v = this.voices[who], mine = ++this.turn; if (v) u.voice = v; u.lang = v?.lang ?? 'en-US';
+    this.last.set(key, this.now); this.rank = rank; this.who = who; this.began = this.now;
+    const u = new SpeechSynthesisUtterance(text), mine = ++this.turn; u.voice = v; u.lang = v.lang;
     // Never twice exactly alike, and a pilot whose own voice is missing borrows the controller's, set lower.
     const same = who === 'pilot' && v === this.voices.control; u.rate = (who === 'jet' ? 0.96 : who === 'pilot' ? 1.05 : 1) * (0.97 + Math.random() * 0.06); u.pitch = (who === 'jet' ? 1 : same ? 0.84 : 0.97) + (Math.random() - 0.5) * 0.05; u.volume = who === 'jet' ? 0.75 : 0.8;
     // Not every voice hears an exclamation mark, so an urgent call is also a little higher and quicker. Any faster and it can't be followed.
@@ -98,7 +104,10 @@ export class Radio {
 
   /** Watch the fight and call what matters. */
   update(w: World, dt: number) {
-    this.now += dt; const p = w.player; if (!p.alive || w.phase !== 'flying') return;
+    this.now += dt; const p = w.player;
+    // A voice over the internet may never say that it is done. No call takes this long, so don't wait for it.
+    if (this.rank && this.now - this.began > 9) this.stop();
+    if (!p.alive || w.phase !== 'flying') return;
     const deck = w.deck; if (deck?.state === 'hold' || deck?.state === 'stroke') return;
     // The landing officer talks the jet down.
     this.landing = deck?.state === 'approach';
